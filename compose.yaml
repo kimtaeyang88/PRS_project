@@ -1,0 +1,23 @@
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    container_name: chacha_db_service
+    port:
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volume:
+      - pgvector_data:/var/lib/postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isread -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+volumes:
+  pgvector_data:
+    name: ${POSTGRES_VOLUME_NAME}
