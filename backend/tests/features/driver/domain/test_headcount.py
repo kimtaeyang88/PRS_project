@@ -1,0 +1,83 @@
+from datetime import datetime, timedelta, timezone
+from unittest import TestCase
+
+from features.driver.domain.enums import Handover, Leg, Terminal
+from features.driver.domain.job import DriverJob
+from features.driver.domain.rules import PlanningRules
+from features.driver.domain.service.headcount import forecast_headcount
+from features.driver.domain.service.schedule import build_intervals
+
+KST = timezone(timedelta(hours=9))
+
+
+def at(hour, minute=0):
+    return datetime(2026, 12, 28, hour, minute, tzinfo=KST)
+
+
+def job(rid, when, leg=Leg.INTAKE, terminal=Terminal.T1, contactless=False):
+    handover = Handover.CONTACTLESS if contactless else Handover.FACE_TO_FACE
+    return DriverJob(rid, leg, terminal, when, handover)
+
+
+class HeadcountTest(TestCase):
+    def setUp(self):
+        self.rules = PlanningRules()
+
+    def test_no_reservations(self):
+        result = forecast_headcount([], self.rules)
+        self.assertEqual((result.need_min, result.need_max), (0, 0))
+        self.assertIsNone(result.peak_at)
+
+    def test_overlapping_jobs_need_more_drivers(self):
+        jobs = [job("A", at(9)), job("B", at(9, 10)), job("C", at(12))]
+        result = forecast_headcount(jobs, self.rules)
+        self.assertEqual(result.need_min, 2)
+        self.assertEqual(result.peak_at, at(8, 45))
+
+    def test_departs_early_to_arrive_on_time(self):
+        jobs = [job("A", at(9)), job("B", at(9), terminal=Terminal.T2)]
+        starts = {
+            i.reservation_id: (i.start, i.end)
+            for i in build_intervals(jobs, self.rules)
+        }
+        self.assertEqual(starts["A"], (at(8, 35), at(9, 25)))
+        self.assertEqual(starts["B"], (at(8, 25), at(9, 35)))
+
+    def test_back_to_back_only_raises_max(self):
+        # 9:50 건은 앞 기사가 복귀하는 9:25에 출발하므로 앞 건과 맞닿지만 겹치지 않는다.
+        result = forecast_headcount(
+            [job("A", at(9)), job("B", at(9, 50))], self.rules
+        )
+        self.assertEqual((result.need_min, result.need_max), (1, 2))
+
+    def test_terminal_changes_duration(self):
+        # T2 입고는 편도 35분이라 같은 간격에서도 겹친다.
+        jobs = [
+            job("A", at(9), terminal=Terminal.T2),
+            job("B", at(9, 50), terminal=Terminal.T2),
+        ]
+        self.assertEqual(forecast_headcount(jobs, self.rules).need_min, 2)
+
+    def test_return_time_raises_headcount(self):
+        jobs = [job("A", at(9)), job("B", at(9, 30))]
+        no_return = PlanningRules(return_minutes=0)
+        self.assertEqual(forecast_headcount(jobs, no_return).need_min, 1)
+        self.assertEqual(forecast_headcount(jobs, self.rules).need_min, 2)
+
+    def test_contactless_release_starts_early(self):
+        [interval] = build_intervals(
+            [job("A", at(9), leg=Leg.RELEASE, contactless=True)], self.rules
+        )
+        self.assertEqual((interval.start, interval.end), (at(8, 10), at(8, 50)))
+
+    def test_contactless_intake_moves_to_free_time(self):
+        jobs = [job("A", at(9)), job("B", at(9), contactless=True)]
+        intervals = {i.reservation_id: i for i in build_intervals(jobs, self.rules)}
+        self.assertEqual(intervals["B"].start, at(9, 25))
+        self.assertEqual(forecast_headcount(jobs, self.rules).need_min, 1)
+
+    def test_contactless_intake_after_deadline_is_kept(self):
+        [interval] = build_intervals(
+            [job("A", at(22, 30), contactless=True)], self.rules
+        )
+        self.assertEqual(interval.start, at(22, 5))
