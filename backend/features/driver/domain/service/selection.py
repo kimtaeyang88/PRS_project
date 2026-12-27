@@ -1,0 +1,125 @@
+"""
+<에이전트 2 : 가능 기사 선별 규칙>
+
+예약마다 갈 수 있는 기사를 선별
+새로 배정하는 건끼리의 겹침은 아직 알 수 없으므로 배치 추천 단계에서 검사
+
+1. JobCandidates
+    - 예약 1건에 갈 수 있는 기사 목록
+2. SelectionResult
+    - 전체 선별 결과
+3. select_candidates
+    - 가능 기사 선별
+4. 내부 헬퍼
+    - _in_shift : 출발 시각이 기사 근무 시간대에 맞는지 확인
+    - _fits : 확정된 기존 일정들과 앞뒤 최소 간격이 충분한지 확인
+"""
+
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+
+from ..driver import ConfirmedAssignment, DriverAvailability
+from ..enums import Shift
+from ..job import BusyInterval, DriverJob
+from ..rules import PlanningRules
+from .schedule import possible_intervals
+
+
+@dataclass(frozen=True)
+class JobCandidates :
+    """
+    예약 1건에 갈 수 있는 기사 목록
+    """
+
+    reservation_id : str          # 예약 식별자
+    driver_ids : tuple[str, ...]  # 갈 수 있는 기사 식별자
+
+
+@dataclass(frozen=True)
+class SelectionResult :
+    """
+    전체 선별 결과
+    """
+
+    candidates : tuple[JobCandidates, ...]  # 예약별 가능 기사
+    available_count : int                   # 출근 가능한 기사 수
+
+
+    @property
+    def unassignable_ids(self) -> tuple[str, ...] :
+        """
+        가능한 기사가 없어 관리자가 직접 정해야 하는 예약
+        """
+        return tuple(c.reservation_id for c in self.candidates if not c.driver_ids)
+
+
+# 출발 시각 기준 근무 시간대 일치 여부 확인
+def _in_shift(
+        interval : BusyInterval,
+        shift : Shift,
+        rules : PlanningRules) -> bool :
+    """
+    출발 시각이 근무 시간대에 드는지 확인 (복귀 시각은 보지 않음)
+    """
+    if shift is Shift.ALL_DAY :
+        return True
+    is_afternoon = interval.start.time() >= rules.afternoon_starts_at
+    return is_afternoon == (shift is Shift.AFTERNOON)
+
+
+# 확정 일정과의 앞뒤 최소 간격 확인
+def _fits(
+        job : DriverJob,
+        interval : BusyInterval,
+        confirmed : Sequence[ConfirmedAssignment],
+        rules : PlanningRules) -> bool :
+    """
+    확정된 모든 일정과 앞뒤 간격이 충분한지 확인
+
+    - 앞 확정 건 종료 + 터미널 간격 <= 새 건 출발
+    - 또는 새 건 종료 + 터미널 간격 <= 뒤 확정 건 출발
+    """
+    return all(
+        c.interval.end + rules.gap(c.terminal, job.terminal) <= interval.start
+        or interval.end + rules.gap(job.terminal, c.terminal) <= c.interval.start
+        for c in confirmed
+    )
+
+
+# 예약별 가능 기사 선별
+def select_candidates(
+        jobs : Sequence[DriverJob],                      # 배정할 예약
+        drivers : Sequence[DriverAvailability],          # 기사 출근 정보
+        rules : PlanningRules,                           # 기준값
+        confirmed : Sequence[ConfirmedAssignment] = (),  # 이미 확정된 배정
+        excluded_driver_ids : Collection[str] = (),      # 제외할 기사 (당일 결원 등)
+) -> SelectionResult :
+    """
+    출근 여부 → 근무 시간대 → 확정 일정 순으로 확인해 가능 기사 선별
+    """
+    # 1. 출근하는 기사만 남김
+    working = [
+        d for d in drivers if d.available and d.driver_id not in excluded_driver_ids
+    ]
+
+    # 2. 기사별 확정 일정 정리
+    schedules = {
+        d.driver_id : [c for c in confirmed if c.driver_id == d.driver_id]
+        for d in working
+    }
+
+    # 3. 예약마다 근무 시간대와 일정 간격이 맞는 기사 선별
+    candidates = []
+    for job in jobs :
+        options = possible_intervals(job, rules)
+        driver_ids = tuple(
+            d.driver_id
+            for d in working
+            if any(
+                _in_shift(option, d.shift, rules)
+                and _fits(job, option, schedules[d.driver_id], rules)
+                for option in options
+            )
+        )
+        candidates.append(JobCandidates(job.reservation_id, driver_ids))
+    return SelectionResult(tuple(candidates), len(working))
