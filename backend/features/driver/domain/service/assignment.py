@@ -22,7 +22,7 @@ from datetime import timedelta
 
 from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import AssignReason
-from ..job import BusyInterval, DriverJob
+from ..job import BusyInterval, DriverJob, JobKey
 from ..rules import PlanningRules
 from .schedule import possible_intervals
 from .selection import JobCandidates, available_intervals
@@ -46,7 +46,7 @@ class AssignmentPlan :
     """
 
     recommendations : tuple[RecommendedAssignment, ...]  # 추천 결과 (출발 시각 순)
-    unassigned_ids : tuple[str, ...]                     # 추천하지 못해 관리자가 정해야 하는 예약
+    unassigned_keys : tuple[JobKey, ...]                 # 추천하지 못해 관리자가 정해야 하는 작업
 
 
 @dataclass(frozen=True)
@@ -120,7 +120,7 @@ def recommend_assignments(
     - 이번에 추천한 일정도 다음 예약을 고를 때 겹치는지 확인
     - 한 번 추천한 기사는 뒤에서 바꾸지 않으므로 남는 예약은 관리자가 조정
     """
-    driver_ids = {c.reservation_id : c.driver_ids for c in candidates}
+    driver_ids = {c.job_key : c.driver_ids for c in candidates}
     shifts = {d.driver_id : d.shift for d in drivers}
     schedules = {
         d.driver_id : [c for c in confirmed if c.driver_id == d.driver_id]
@@ -132,18 +132,18 @@ def recommend_assignments(
         jobs,
         key=lambda j : (
             j.is_flexible,
-            len(driver_ids[j.reservation_id]),
+            len(driver_ids[j.key]),
             possible_intervals(j, rules)[0].start,
-            j.reservation_id,
+            j.key,
         ),
     )
 
     # 2. 예약마다 가장 알맞은 기사 추천
     picked : list[tuple[ConfirmedAssignment, AssignReason]] = []
-    unassigned : list[str] = []
+    unassigned : list[JobKey] = []
     for job in ordered :
         choices = []
-        for driver_id in driver_ids[job.reservation_id] :
+        for driver_id in driver_ids[job.key] :
             schedule = schedules[driver_id]
             options = available_intervals(job, shifts[driver_id], schedule, rules)
             if options :
@@ -157,7 +157,7 @@ def recommend_assignments(
                     )
                 )
         if not choices :
-            unassigned.append(job.reservation_id)
+            unassigned.append(job.key)
             continue
         choice, reason = _choose(choices)
         assignment = ConfirmedAssignment(
@@ -180,7 +180,7 @@ def recommend_assignments(
     recommendations.sort(
         key=lambda r : (
             r.assignment.interval.start,
-            r.assignment.interval.reservation_id,
+            r.assignment.interval.job_key,
         )
     )
     return AssignmentPlan(tuple(recommendations), tuple(unassigned))
