@@ -10,13 +10,16 @@
     - 전체 배정 추천표
 3. recommend_assignments
     - 배치 추천
-4. 내부 헬퍼
+4. 배치 조정과 함께 쓰는 함수
+    - placement_order : 고르기 어려운 작업부터 정렬
+    - build_plan : 여유 시간을 계산해 추천표 완성
+5. 내부 헬퍼
     - _Choice : 기사 1명을 골랐을 때의 조건
     - _gap_to_nearest : 가장 가까운 일정까지의 여유 시간
     - _choose : 가장 알맞은 기사와 이유 선택
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -37,6 +40,7 @@ class RecommendedAssignment :
     assignment : ConfirmedAssignment  # 추천 기사, 터미널, 시간 (승인되면 그대로 확정)
     gap : timedelta | None            # 가장 가까운 일정까지의 여유 (다른 일정이 없으면 None)
     reason : AssignReason             # 추천 이유
+    comment : str | None = None       # AI가 쓴 조정 사유 (없으면 None)
 
 
 @dataclass(frozen=True)
@@ -105,6 +109,53 @@ def _choose(
     return choices[0], AssignReason.LIST_ORDER
 
 
+# 고르기 어려운 작업부터 정렬
+def placement_order(
+        jobs : Sequence[DriverJob],
+        driver_ids : Mapping[JobKey, Sequence[str]],
+        rules : PlanningRules) -> list[DriverJob] :
+    """
+    시각 고정 건 → 비대면 입고, 그 안에서는 가능 기사가 적은 건부터
+    """
+    return sorted(
+        jobs,
+        key=lambda j : (
+            j.is_flexible,
+            len(driver_ids[j.key]),
+            possible_intervals(j, rules)[0].start,
+            j.key,
+        ),
+    )
+
+
+# 추천표 완성
+def build_plan(
+        picked : Sequence[tuple[ConfirmedAssignment, AssignReason, str | None]],
+        schedules : Mapping[str, Sequence[ConfirmedAssignment]],
+        unassigned : Sequence[JobKey]) -> AssignmentPlan :
+    """
+    배정이 모두 끝난 뒤의 일정으로 여유 시간을 계산하고 출발 시각 순으로 정렬
+    """
+    recommendations = [
+        RecommendedAssignment(
+            assignment=a,
+            gap=_gap_to_nearest(
+                a.interval, [s for s in schedules[a.driver_id] if s is not a]
+            ),
+            reason=reason,
+            comment=comment,
+        )
+        for a, reason, comment in picked
+    ]
+    recommendations.sort(
+        key=lambda r : (
+            r.assignment.interval.start,
+            r.assignment.interval.job_key,
+        )
+    )
+    return AssignmentPlan(tuple(recommendations), tuple(unassigned))
+
+
 # 배치 추천
 def recommend_assignments(
         jobs : Sequence[DriverJob],                      # 배정할 예약
@@ -128,18 +179,10 @@ def recommend_assignments(
     }
 
     # 1. 고르기 어려운 예약부터 정렬
-    ordered = sorted(
-        jobs,
-        key=lambda j : (
-            j.is_flexible,
-            len(driver_ids[j.key]),
-            possible_intervals(j, rules)[0].start,
-            j.key,
-        ),
-    )
+    ordered = placement_order(jobs, driver_ids, rules)
 
     # 2. 예약마다 가장 알맞은 기사 추천
-    picked : list[tuple[ConfirmedAssignment, AssignReason]] = []
+    picked : list[tuple[ConfirmedAssignment, AssignReason, str | None]] = []
     unassigned : list[JobKey] = []
     for job in ordered :
         choices = []
@@ -164,23 +207,7 @@ def recommend_assignments(
             choice.driver_id, job.terminal, choice.interval
         )
         schedules[choice.driver_id].append(assignment)
-        picked.append((assignment, reason))
+        picked.append((assignment, reason, None))
 
-    # 3. 배정이 모두 끝난 뒤의 일정으로 여유 시간 계산
-    recommendations = [
-        RecommendedAssignment(
-            assignment=a,
-            gap=_gap_to_nearest(
-                a.interval, [s for s in schedules[a.driver_id] if s is not a]
-            ),
-            reason=reason,
-        )
-        for a, reason in picked
-    ]
-    recommendations.sort(
-        key=lambda r : (
-            r.assignment.interval.start,
-            r.assignment.interval.job_key,
-        )
-    )
-    return AssignmentPlan(tuple(recommendations), tuple(unassigned))
+    # 3. 여유 시간을 계산해 추천표 완성
+    return build_plan(picked, schedules, unassigned)
