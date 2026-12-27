@@ -30,6 +30,13 @@ class DriverRepository(Protocol) :
         ...
 
 
+    async def add_drivers(self, drivers : Sequence[Driver]) -> None :
+        """
+        기사 등록 (번호가 같은 기사가 있으면 그대로 둠)
+        """
+        ...
+
+
     async def list_availability(self, work_date : date) -> list[DriverAvailability] :
         """
         해당 날짜의 근무표 조회
@@ -59,8 +66,14 @@ class AssignmentRepository(Protocol) :
         ...
 
 
-    async def save_all(self, assignments : Sequence[Assignment]) -> None :
+    async def save_all(
+            self,
+            work_date : date,
+            assignments : Sequence[Assignment]) -> None :
         """
-        배정 여러 건 저장 (번호가 같으면 수정, 하나라도 실패하면 모두 저장하지 않음)
+        해당 날짜의 배정 여러 건 저장
+
+        - 번호가 같으면 수정하고, 하나라도 실패하면 모두 저장하지 않음
+        - 해제되지 않은 배정이 같은 작업에 이미 있으면 AssignmentConflict 발생
         """
         ...

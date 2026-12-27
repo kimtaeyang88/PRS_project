@@ -5,7 +5,9 @@
 
 1. InvalidStatusChange
     - 허용되지 않는 상태 변경 오류
-2. Assignment (Entity)
+2. AssignmentConflict
+    - 같은 작업이 이미 배정된 경우의 오류
+3. Assignment (Entity)
     - 관리자가 승인한 배정 1건 (상태가 바뀜)
 """
 
@@ -18,6 +20,12 @@ from .enums import AssignmentStatus
 class InvalidStatusChange(Exception) :
     """
     허용되지 않는 상태 변경 오류
+    """
+
+
+class AssignmentConflict(Exception) :
+    """
+    같은 작업이 이미 배정된 경우의 오류
     """
 
 

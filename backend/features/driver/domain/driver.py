@@ -23,8 +23,9 @@ class Driver :
     기사 한 명 (이름이 바뀌어도 번호가 같으면 같은 기사)
     """
 
-    driver_id : str  # 기사 식별자
-    name : str       # 기사 이름
+    driver_id : str   # 기사 식별자
+    name : str        # 기사 이름
+    phone : str = ""  # 전화번호 (없으면 빈 값)
 
 
     def __eq__(self, other : object) -> bool :
