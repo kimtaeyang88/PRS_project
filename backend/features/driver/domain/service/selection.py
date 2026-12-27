@@ -8,9 +8,11 @@
     - 예약 1건에 갈 수 있는 기사 목록
 2. SelectionResult
     - 전체 선별 결과
-3. select_candidates
+3. available_intervals
+    - 기사 1명이 예약 1건을 처리할 수 있는 시간 구간
+4. select_candidates
     - 가능 기사 선별
-4. 내부 헬퍼
+5. 내부 헬퍼
     - _in_shift : 출발 시각이 기사 근무 시간대에 맞는지 확인
     - _fits : 확정된 기존 일정들과 앞뒤 최소 간격이 충분한지 확인
 """
@@ -86,6 +88,22 @@ def _fits(
     )
 
 
+# 기사 1명이 예약 1건을 처리할 수 있는 시간 구하기
+def available_intervals(
+        job : DriverJob,
+        shift : Shift,
+        schedule : Sequence[ConfirmedAssignment],
+        rules : PlanningRules) -> list[BusyInterval] :
+    """
+    근무 시간대와 기존 일정에 모두 맞는 시간 구간 (없으면 빈 목록)
+    """
+    return [
+        option
+        for option in possible_intervals(job, rules)
+        if _in_shift(option, shift, rules) and _fits(job, option, schedule, rules)
+    ]
+
+
 # 예약별 가능 기사 선별
 def select_candidates(
         jobs : Sequence[DriverJob],                      # 배정할 예약
@@ -111,15 +129,10 @@ def select_candidates(
     # 3. 예약마다 근무 시간대와 일정 간격이 맞는 기사 선별
     candidates = []
     for job in jobs :
-        options = possible_intervals(job, rules)
         driver_ids = tuple(
             d.driver_id
             for d in working
-            if any(
-                _in_shift(option, d.shift, rules)
-                and _fits(job, option, schedules[d.driver_id], rules)
-                for option in options
-            )
+            if available_intervals(job, d.shift, schedules[d.driver_id], rules)
         )
         candidates.append(JobCandidates(job.reservation_id, driver_ids))
     return SelectionResult(tuple(candidates), len(working))
