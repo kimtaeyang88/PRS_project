@@ -77,7 +77,7 @@ def possible_intervals(
     
     duration = rules.duration(job.leg, job.terminal)
     start = _departure(job, rules)
-    options = [BusyInterval(job.reservation_id, start, start + duration)]
+    options = [BusyInterval(job.key, start, start + duration)]
 
     # 시각이 정해진 건은 구간이 하나
     if not job.is_flexible :
@@ -91,7 +91,7 @@ def possible_intervals(
     )
     start += _STEP
     while start + duration <= deadline :
-        options.append(BusyInterval(job.reservation_id, start, start + duration))
+        options.append(BusyInterval(job.key, start, start + duration))
         start += _STEP
     return options
 
@@ -126,7 +126,7 @@ def build_intervals(
         jobs : Sequence[DriverJob],
         rules : PlanningRules) -> list[BusyInterval] :
     """
-    전체 예약의 점유 시간 구간 (출발 시각, 예약 ID 순)
+    전체 예약의 점유 시간 구간 (출발 시각, 작업 구분값 순)
 
     1. 시각이 정해진 건을 먼저 배치
     2. 비대면 입고 건을 약속 시각 순으로 한가한 시간에 배치
@@ -144,4 +144,4 @@ def build_intervals(
     ) :
         placed.append(_place_flexible(job, placed, rules))
 
-    return sorted(placed, key=lambda i : (i.start, i.reservation_id))
+    return sorted(placed, key=lambda i : (i.start, i.job_key))
