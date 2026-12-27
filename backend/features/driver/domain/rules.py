@@ -9,9 +9,11 @@
 """
 
 from dataclasses import dataclass, field
-from datetime import time, timedelta
+from datetime import time, timedelta, timezone
 
 from .enums import Leg, Terminal
+
+KST = timezone(timedelta(hours=9))  # 근무 시간을 판단하는 기준 시간대 (한국)
 
 
 def _default_travel_minutes() -> dict[tuple[Leg, Terminal], int] :
@@ -44,6 +46,7 @@ class PlanningRules :
     contactless_release_lead_minutes : int = 30       # 가정 : 비대면 출고 시 미리 주차하는 시간
     contactless_intake_deadline : time = time(22, 0)  # 가정 : 비대면 입고 회수 마감
     afternoon_starts_at : time = time(12, 0)          # 가정 : 오전 / 오후 근무 기준
+    max_ai_attempts : int = 2                         # 설계서 : AI 조정 최대 시도 횟수
 
 
 
