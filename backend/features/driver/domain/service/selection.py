@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import Shift
-from ..job import BusyInterval, DriverJob
+from ..job import BusyInterval, DriverJob, JobKey
 from ..rules import PlanningRules
 from .schedule import possible_intervals
 
@@ -33,7 +33,7 @@ class JobCandidates :
     예약 1건에 갈 수 있는 기사 목록
     """
 
-    reservation_id : str          # 예약 식별자
+    job_key : JobKey              # 어떤 작업인지 (예약 + 입고 / 출고)
     driver_ids : tuple[str, ...]  # 갈 수 있는 기사 식별자
 
 
@@ -48,11 +48,11 @@ class SelectionResult :
 
 
     @property
-    def unassignable_ids(self) -> tuple[str, ...] :
+    def unassignable_keys(self) -> tuple[JobKey, ...] :
         """
-        가능한 기사가 없어 관리자가 직접 정해야 하는 예약
+        가능한 기사가 없어 관리자가 직접 정해야 하는 작업
         """
-        return tuple(c.reservation_id for c in self.candidates if not c.driver_ids)
+        return tuple(c.job_key for c in self.candidates if not c.driver_ids)
 
 
 # 출발 시각 기준 근무 시간대 일치 여부 확인
@@ -134,5 +134,5 @@ def select_candidates(
             for d in working
             if available_intervals(job, d.shift, schedules[d.driver_id], rules)
         )
-        candidates.append(JobCandidates(job.reservation_id, driver_ids))
+        candidates.append(JobCandidates(job.key, driver_ids))
     return SelectionResult(tuple(candidates), len(working))
