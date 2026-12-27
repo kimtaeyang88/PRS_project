@@ -3,7 +3,7 @@ from unittest import TestCase
 
 from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
 from features.driver.domain.enums import Handover, Leg, Shift, Terminal
-from features.driver.domain.job import BusyInterval, DriverJob
+from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.selection import select_candidates
 
@@ -19,7 +19,8 @@ def intake(rid, when, terminal=Terminal.T1, handover=Handover.FACE_TO_FACE):
 
 
 def busy(driver_id, start, end, terminal=Terminal.T1):
-    return ConfirmedAssignment(driver_id, terminal, BusyInterval("OLD", start, end))
+    interval = BusyInterval(JobKey("OLD", Leg.INTAKE), start, end)
+    return ConfirmedAssignment(driver_id, terminal, interval)
 
 
 class SelectionTest(TestCase):
@@ -91,4 +92,4 @@ class SelectionTest(TestCase):
         jobs = [intake("A", at(9)), intake("B", at(15))]
         drivers = [DriverAvailability("AM", True, Shift.MORNING)]
         result = select_candidates(jobs, drivers, self.rules)
-        self.assertEqual(result.unassignable_ids, ("B",))
+        self.assertEqual(result.unassignable_keys, (JobKey("B", Leg.INTAKE),))

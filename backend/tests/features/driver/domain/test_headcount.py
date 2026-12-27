@@ -37,7 +37,7 @@ class HeadcountTest(TestCase):
     def test_departs_early_to_arrive_on_time(self):
         jobs = [job("A", at(9)), job("B", at(9), terminal=Terminal.T2)]
         starts = {
-            i.reservation_id: (i.start, i.end)
+            i.job_key.reservation_id: (i.start, i.end)
             for i in build_intervals(jobs, self.rules)
         }
         self.assertEqual(starts["A"], (at(8, 35), at(9, 25)))
@@ -72,7 +72,7 @@ class HeadcountTest(TestCase):
 
     def test_contactless_intake_moves_to_free_time(self):
         jobs = [job("A", at(9)), job("B", at(9), contactless=True)]
-        intervals = {i.reservation_id: i for i in build_intervals(jobs, self.rules)}
+        intervals = {i.job_key.reservation_id: i for i in build_intervals(jobs, self.rules)}
         self.assertEqual(intervals["B"].start, at(9, 25))
         self.assertEqual(forecast_headcount(jobs, self.rules).need_min, 1)
 

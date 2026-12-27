@@ -3,14 +3,16 @@ from unittest import TestCase
 
 from features.driver.domain.assignment import Assignment, InvalidStatusChange
 from features.driver.domain.driver import ConfirmedAssignment, Driver
-from features.driver.domain.enums import AssignmentStatus, Terminal
-from features.driver.domain.job import BusyInterval
+from features.driver.domain.enums import AssignmentStatus, Leg, Terminal
+from features.driver.domain.job import BusyInterval, JobKey
 
 START = datetime(2026, 12, 28, 8, 35, tzinfo=timezone(timedelta(hours=9)))
 
 
 def assignment(assignment_id="ASG-1", driver_id="D1"):
-    interval = BusyInterval("A", START, START + timedelta(minutes=50))
+    interval = BusyInterval(
+        JobKey("A", Leg.INTAKE), START, START + timedelta(minutes=50)
+    )
     return Assignment(
         assignment_id, ConfirmedAssignment(driver_id, Terminal.T1, interval)
     )

@@ -3,7 +3,7 @@ from unittest import TestCase
 
 from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
 from features.driver.domain.enums import AssignReason, Handover, Leg, Shift, Terminal
-from features.driver.domain.job import BusyInterval, DriverJob
+from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.selection import select_candidates
@@ -24,7 +24,8 @@ def driver(driver_id, shift=Shift.ALL_DAY):
 
 
 def busy(driver_id, start, end):
-    return ConfirmedAssignment(driver_id, Terminal.T1, BusyInterval("OLD", start, end))
+    interval = BusyInterval(JobKey("OLD", Leg.INTAKE), start, end)
+    return ConfirmedAssignment(driver_id, Terminal.T1, interval)
 
 
 class AssignmentTest(TestCase):
@@ -39,7 +40,7 @@ class AssignmentTest(TestCase):
 
     def picks(self, plan):
         return {
-            r.assignment.interval.reservation_id: (r.assignment.driver_id, r.reason)
+            r.assignment.interval.job_key.reservation_id: (r.assignment.driver_id, r.reason)
             for r in plan.recommendations
         }
 
@@ -74,7 +75,7 @@ class AssignmentTest(TestCase):
         plan = self.plan(jobs, drivers, confirmed)
         picks = self.picks(plan)
         self.assertEqual((picks["A"][0], picks["B"][0]), ("AM", "ALL"))
-        self.assertEqual(plan.unassigned_ids, ())
+        self.assertEqual(plan.unassigned_keys, ())
 
     def test_contactless_intake_waits_for_the_same_driver(self):
         jobs = [
@@ -90,9 +91,26 @@ class AssignmentTest(TestCase):
 
     def test_job_without_free_driver_is_left_to_manager(self):
         plan = self.plan([intake("A", at(9)), intake("B", at(9))], [driver("D1")])
-        self.assertEqual(plan.unassigned_ids, ("B",))
+        self.assertEqual(plan.unassigned_keys, (JobKey("B", Leg.INTAKE),))
         self.assertIsNone(plan.recommendations[0].gap)
+
+    def test_same_day_intake_and_release_are_separate_jobs(self):
+        # 같은 예약이라도 입고는 오전 기사, 출고는 오후 기사만 갈 수 있다.
+        jobs = [
+            intake("A", at(9)),
+            DriverJob("A", Leg.RELEASE, Terminal.T1, at(18)),
+        ]
+        drivers = [driver("AM", Shift.MORNING), driver("PM", Shift.AFTERNOON)]
+        plan = self.plan(jobs, drivers)
+        self.assertEqual(
+            [
+                (r.assignment.interval.job_key, r.assignment.driver_id)
+                for r in plan.recommendations
+            ],
+            [(JobKey("A", Leg.INTAKE), "AM"), (JobKey("A", Leg.RELEASE), "PM")],
+        )
+        self.assertEqual(plan.unassigned_keys, ())
 
     def test_no_jobs(self):
         plan = self.plan([], [driver("D1")])
-        self.assertEqual((plan.recommendations, plan.unassigned_ids), ((), ()))
+        self.assertEqual((plan.recommendations, plan.unassigned_keys), ((), ()))
