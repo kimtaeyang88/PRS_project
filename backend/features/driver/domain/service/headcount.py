@@ -9,6 +9,8 @@
     - 필요 인원 예측 결과
 3. forecast_headcount
     - 필요 인원 계산
+4. count_shortage
+    - 확정 인원 대비 부족한 기사 수 계산
 """
 
 from collections.abc import Sequence
@@ -68,3 +70,13 @@ def forecast_headcount(
         peak_at=peak.time if peak else None,
         by_slot=by_slot,
     )
+
+
+# 확정 인원 대비 부족한 기사 수
+def count_shortage(
+        confirmed_headcount : int,
+        available_count : int) -> int :
+    """
+    관리자가 확정한 인원보다 출근 가능한 기사가 몇 명 부족한지 계산
+    """
+    return max(confirmed_headcount - available_count, 0)

@@ -4,7 +4,7 @@ from unittest import TestCase
 from features.driver.domain.enums import Handover, Leg, Terminal
 from features.driver.domain.job import DriverJob
 from features.driver.domain.rules import PlanningRules
-from features.driver.domain.service.headcount import forecast_headcount
+from features.driver.domain.service.headcount import count_shortage, forecast_headcount
 from features.driver.domain.service.schedule import build_intervals
 
 KST = timezone(timedelta(hours=9))
@@ -81,3 +81,7 @@ class HeadcountTest(TestCase):
             [job("A", at(22, 30), contactless=True)], self.rules
         )
         self.assertEqual(interval.start, at(22, 5))
+
+    def test_shortage_is_never_negative(self):
+        self.assertEqual(count_shortage(4, 3), 1)
+        self.assertEqual(count_shortage(2, 3), 0)
