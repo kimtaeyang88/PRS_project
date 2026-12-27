@@ -6,6 +6,7 @@
 3. Handover(대면 / 비대면)
 4. Shift(종일 / 오전 / 오후)
 5. AssignReason(배치 추천 이유)
+6. AssignmentStatus(배정 대기 / 완료 / 해제)
 """
 
 from enum import StrEnum
@@ -37,3 +38,9 @@ class AssignReason(StrEnum) :
     FEWEST_JOBS = "FEWEST_JOBS"        # 당일 배정 건수가 가장 적음
     WIDEST_GAP = "WIDEST_GAP"          # 배정 수는 같고 앞뒤 일정 여유가 가장 김
     LIST_ORDER = "LIST_ORDER"          # 위 조건이 모두 같아 목록 순서로 선택
+
+
+class AssignmentStatus(StrEnum) :
+    PENDING = "PENDING"      # 배정 대기 : 관리자 승인 후 저장된 상태
+    COMPLETED = "COMPLETED"  # 배정 완료 : 기사에게 전달까지 끝난 상태
+    RELEASED = "RELEASED"    # 해제 : 다른 기사로 바뀌거나 취소된 상태
