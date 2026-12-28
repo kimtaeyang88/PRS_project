@@ -55,9 +55,7 @@ class ConfirmationServiceTest(TestCase):
 
 비대면으로 차량을 맡기거나 찾게 되는 경우, 기사님이 연락드려 이용 절차를 별도로 안내해 드립니다.
 
-주차접수증이 필요하시면 홈페이지에서 발급받으실 수 있습니다.
-
-대표번호:""",
+주차접수증이 필요하시면 홈페이지에서 발급받으실 수 있습니다.""",
         )
 
     def test_optional_time_line_disappears_without_changing_other_text(self):
@@ -71,6 +69,32 @@ class ConfirmationServiceTest(TestCase):
         self.assertEqual(
             self.service.generate_confirmation(self.event)["body"], expected
         )
+
+    def test_same_minute_times_display_equally_but_validate_seconds(self):
+        times = self.event["variables"]
+        times["intake_at"] = "2026-12-27T09:30:01+09:00"
+        times["release_at"] = "2026-12-27T09:30:59+09:00"
+
+        body = self.service.generate_confirmation(self.event)["body"]
+        self.assertIn("차량 맡기는 시각: 2026-12-27 09:30 (한국 시간)", body)
+        self.assertIn("차량 찾는 시각: 2026-12-27 09:30 (한국 시간)", body)
+
+        for release_at in (times["intake_at"], "2026-12-27T09:30:00+09:00"):
+            with (
+                self.subTest(release_at=release_at),
+                self.assertRaises(ValidationError),
+            ):
+                times["release_at"] = release_at
+                self.service.generate_confirmation(self.event)
+
+    def test_times_display_minute_without_rounding_across_midnight(self):
+        self.event["variables"].update(
+            intake_at="2026-12-27T23:59:59+09:00",
+            release_at="2026-12-28T00:00:00+09:00",
+        )
+        body = self.service.generate_confirmation(self.event)["body"]
+        self.assertIn("차량 맡기는 시각: 2026-12-27 23:59 (한국 시간)", body)
+        self.assertIn("차량 찾는 시각: 2026-12-28 00:00 (한국 시간)", body)
 
     def test_requires_both_confirmations_as_booleans(self):
         for field in ("payment_confirmed", "saved"):
@@ -91,12 +115,35 @@ class ConfirmationServiceTest(TestCase):
             {"event_id": ""},
             {"reservation_id": "wrong-uuid"},
             {"reservation_version": 0},
-            {"recipient_id": "REAL-001"},
             {"company_name": "임의 업체"},
             {"body": "임의 본문"},
         ):
             with self.subTest(patch=patch), self.assertRaises(ValidationError):
                 self.service.generate_confirmation(self.event | patch)
+
+    def test_keeps_recipient_id_without_requiring_test_prefix(self):
+        for recipient_id in (
+            "REAL-001",
+            "1ac8d6a3-18e7-4de7-9fe6-ed08a27b8cdb",
+            "TEST-001",
+        ):
+            with self.subTest(recipient_id=recipient_id):
+                result = self.service.generate_confirmation(
+                    self.event | {"recipient_id": recipient_id}
+                )
+                self.assertEqual(result["recipient_id"], recipient_id)
+                self.assertNotIn(recipient_id, result["body"])
+
+    def test_rejects_invalid_recipient_id(self):
+        for recipient_id in ("", "  ", "a b", "a\nb", "a/b", "x" * 97, 123, None):
+            with (
+                self.subTest(recipient_id=recipient_id),
+                self.assertRaises(ValidationError) as exc,
+            ):
+                self.service.generate_confirmation(
+                    self.event | {"recipient_id": recipient_id}
+                )
+            self.assertEqual(exc.exception.errors()[0]["loc"], ("recipient_id",))
 
     def test_reject_missing_or_invalid_times(self):
         for fields in (
