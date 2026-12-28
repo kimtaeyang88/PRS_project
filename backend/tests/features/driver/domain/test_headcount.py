@@ -51,6 +51,14 @@ class HeadcountTest(TestCase):
         result = forecast_headcount([job("A", at(9)), job("B", at(9, 50))], self.rules)
         self.assertEqual((result.need_min, result.need_max), (1, 2))
 
+    def test_max_includes_full_lot_and_gap_buffers(self):
+        # 앞 건은 9:25에 끝난다. 만차 10분 + 연속 10분 여유 안에 출발하면 1명 더 필요하다.
+        for when, expected in ((at(10, 5), 2), (at(10, 10), 1)):
+            with self.subTest(when=when):
+                jobs = [job("A", at(9)), job("B", when)]
+                result = forecast_headcount(jobs, self.rules)
+                self.assertEqual(result.need_max, expected)
+
     def test_terminal_changes_duration(self):
         # T2 입고는 편도 35분이라 같은 간격에서도 겹친다.
         jobs = [
@@ -78,6 +86,12 @@ class HeadcountTest(TestCase):
         }
         self.assertEqual(intervals["B"].start, at(9, 25))
         self.assertEqual(forecast_headcount(jobs, self.rules).need_min, 1)
+
+    def test_contactless_intake_moves_in_five_minute_steps(self):
+        # B는 8:40부터 5분씩 옮겨 A가 끝나는 9:25에 바로 출발한다.
+        jobs = [job("A", at(9)), job("B", at(9, 5), contactless=True)]
+        starts = [i.start for i in build_intervals(jobs, self.rules)]
+        self.assertEqual(starts, [at(8, 35), at(9, 25)])
 
     def test_contactless_intake_after_deadline_is_kept(self):
         [interval] = build_intervals(
