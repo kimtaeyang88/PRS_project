@@ -13,3 +13,32 @@ dependencies = [
     "sqlalchemy>=2.1.10",
     "uvicorn>=0.58.0",
 ]
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",   # pyflakes: 미사용 import, 미정의 이름
+    "I",   # import 정렬
+    "UP",  # 최신 문법으로 변환
+    "B",   # bugbear: 버그로 이어지기 쉬운 패턴
+    "C4",  # comprehension 개선
+    "SIM", # 코드 단순화
+    "RUF", # ruff 자체 규칙
+]
+ignore = [
+    "E501",   # 줄 길이는 formatter에 맡김
+    "RUF001",
+    "RUF002",
+    "RUF003", # 문자열·주석의 혼동 가능 유니코드 문자 경고
+]
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"] # re-export 허용
