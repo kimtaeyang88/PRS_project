@@ -46,8 +46,10 @@ class PlanningRules:
     contactless_release_lead_minutes: int = (
         30  # 가정 : 비대면 출고 시 미리 주차하는 시간
     )
-    contactless_intake_deadline: time = time(22, 0)  # 가정 : 비대면 입고 회수 마감
-    afternoon_starts_at: time = time(12, 0)  # 가정 : 오전 / 오후 근무 기준
+    # 가정 : 비대면 입고 회수 마감 (오후 기사 퇴근 시각에 맞춤)
+    contactless_intake_deadline: time = time(19, 0)
+    # 현장 답변 : 근무 시간 오전 05~11시, 오후 13~19시 (예약이 적은 11~13시의 가운데로 나눔)
+    afternoon_starts_at: time = time(12, 0)
     max_ai_attempts: int = 2  # 설계서 : AI 조정 최대 시도 횟수
 
     def travel(self, leg: Leg, terminal: Terminal) -> timedelta:

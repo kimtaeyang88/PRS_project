@@ -81,17 +81,17 @@ class HeadcountTest(TestCase):
 
     def test_contactless_intake_after_deadline_is_kept(self):
         [interval] = build_intervals(
-            [job("A", at(22, 30), contactless=True)], self.rules
+            [job("A", at(19, 30), contactless=True)], self.rules
         )
-        self.assertEqual(interval.start, at(22, 5))
+        self.assertEqual(interval.start, at(19, 5))
 
     def test_contactless_deadline_uses_korean_time(self):
-        # 같은 시각을 UTC로 전달해도 한국 시간 22:00까지 복귀한다.
+        # 같은 시각을 UTC로 전달해도 한국 시간 19:00까지 복귀한다.
         for when in (at(8), at(9)):
             with self.subTest(when=when):
                 contactless = job("A", when.astimezone(UTC), contactless=True)
                 last = possible_intervals(contactless, self.rules)[-1]
-                self.assertEqual(last.end, at(22))
+                self.assertEqual(last.end, at(19))
 
     def test_shortage_is_never_negative(self):
         self.assertEqual(count_shortage(4, 3), 1)
