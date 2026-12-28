@@ -101,6 +101,19 @@ class AdjustmentTest(TestCase):
             with self.subTest(name), self.assertRaises(InvalidPlan):
                 check_plan(plan, jobs, drivers, self.rules, confirmed)
 
+    def test_check_plan_detects_terminal_change(self):
+        # 두 터미널의 이동 시간이 같아 시간은 그대로여도 터미널이 바뀌면 막는다.
+        self.rules = PlanningRules(
+            travel_minutes={
+                (Leg.INTAKE, Terminal.T1): 25,
+                (Leg.INTAKE, Terminal.T2): 25,
+            }
+        )
+        plan = self.recommend([job("A", at(9))])
+        moved = [replace(self.jobs[0], terminal=Terminal.T2)]
+        with self.assertRaises(InvalidPlan):
+            check_plan(plan, moved, self.drivers, self.rules, ())
+
 
 class AbsenceTest(TestCase):
     def test_only_later_jobs_of_the_driver_are_released(self):
@@ -119,6 +132,13 @@ class AbsenceTest(TestCase):
         self.assertEqual(
             [a.is_active for a in (done, later, other)], [True, False, True]
         )
+
+    def test_already_released_job_is_skipped(self):
+        interval = BusyInterval(A, at(12), at(13))
+        detail = ConfirmedAssignment("D1", Terminal.T1, interval)
+        assignment = Assignment("1", detail, "M1")
+        assignment.release()
+        self.assertEqual(release_absent_driver("D1", at(9), [assignment]), [])
 
     def test_only_the_absent_driver_is_marked_unavailable(self):
         roster = [DriverAvailability("D1", True), DriverAvailability("D2", True)]
