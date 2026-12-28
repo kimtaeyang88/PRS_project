@@ -14,7 +14,7 @@ def assignment(assignment_id="ASG-1", driver_id="D1"):
         JobKey("A", Leg.INTAKE), START, START + timedelta(minutes=50)
     )
     return Assignment(
-        assignment_id, ConfirmedAssignment(driver_id, Terminal.T1, interval)
+        assignment_id, ConfirmedAssignment(driver_id, Terminal.T1, interval), "M1"
     )
 
 

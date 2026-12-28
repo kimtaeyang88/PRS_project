@@ -41,6 +41,7 @@ class Assignment :
 
     assignment_id : str                                    # 배정 식별자
     detail : ConfirmedAssignment                           # 기사, 터미널, 시간
+    assigned_by : str                                      # 배정한 관리자 식별자
     status : AssignmentStatus = AssignmentStatus.PENDING   # 배정 상태 (기본 : 대기)
 
 

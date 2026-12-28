@@ -14,7 +14,8 @@ RELEASE = DriverJob("A", Leg.RELEASE, Terminal.T1, NINE + timedelta(hours=9))
 
 def assigned(job):
     interval = BusyInterval(job.key, NINE, NINE + timedelta(minutes=50))
-    return Assignment("ASG-1", ConfirmedAssignment("D1", Terminal.T1, interval))
+    detail = ConfirmedAssignment("D1", Terminal.T1, interval)
+    return Assignment("ASG-1", detail, "M1")
 
 
 class RemainingWorkTest(TestCase):

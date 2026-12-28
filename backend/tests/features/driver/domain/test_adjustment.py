@@ -103,7 +103,7 @@ class AbsenceTest(TestCase):
         def assigned(number, driver_id, start):
             interval = BusyInterval(JobKey(number, Leg.INTAKE), start, at(20))
             detail = ConfirmedAssignment(driver_id, Terminal.T1, interval)
-            return Assignment(number, detail)
+            return Assignment(number, detail, "M1")
 
         done, later, other = (
             assigned("1", "D1", at(8)),
