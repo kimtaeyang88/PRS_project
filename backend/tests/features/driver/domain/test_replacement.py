@@ -48,6 +48,17 @@ class ReplacementTest(TestCase):
         # A에서 풀려난 D1은 B를 대신 맡을 수 있다.
         self.assertEqual(found, {"ASG-B": ("D1", "D3")})
 
+    def test_cancelled_reservation_cannot_be_replaced(self):
+        # A 예약이 취소되어 B만 남으면 A는 비어 있는 D3로도 바꿀 수 없다.
+        jobs = [JOBS[1]]
+        found = find_all_replacements(jobs, self.saved, DRIVERS, RULES)
+        self.assertEqual(found["ASG-A"], ())
+        with self.assertRaises(InvalidPlan):
+            replace_driver(
+                self.first, "D3", "NEW", "M2", jobs, self.saved, DRIVERS, RULES
+            )
+        self.assertTrue(self.first.is_active)
+
     def test_replacing_releases_the_old_assignment(self):
         new = replace_driver(
             self.first, "D3", "NEW", "M2", JOBS, self.saved, DRIVERS, RULES
