@@ -71,11 +71,10 @@ class AssignmentTest(TestCase):
         self.assertEqual(plan.recommendations[0].gap, timedelta(hours=1, minutes=35))
 
     def test_job_with_fewer_candidates_is_placed_first(self):
-        # A는 오전 기사만 갈 수 있으므로 B가 오전 기사를 먼저 차지하면 안 된다.
-        jobs = [intake("B", at(12, 25)), intake("A", at(12, 20))]
-        drivers = [driver("AM", Shift.MORNING), driver("ALL")]
-        confirmed = [busy("ALL", at(10), at(11, 50))]
-        plan = self.plan(jobs, drivers, confirmed)
+        # A가 먼저 출발하지만, B는 종일 기사만 갈 수 있어 B부터 정해야 한다.
+        jobs = [intake("A", at(12, 20)), intake("B", at(12, 25))]
+        drivers = [driver("ALL"), driver("AM", Shift.MORNING)]
+        plan = self.plan(jobs, drivers)
         picks = self.picks(plan)
         self.assertEqual((picks["A"][0], picks["B"][0]), ("AM", "ALL"))
         self.assertEqual(plan.unassigned_keys, ())
