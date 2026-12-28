@@ -56,7 +56,9 @@ class AssignmentEntityTest(TestCase):
         target = assignment()
         target.release()
         for change in (target.complete, target.release):
-            with self.subTest(change=change.__name__):
-                with self.assertRaises(InvalidStatusChange):
-                    change()
+            with (
+                self.subTest(change=change.__name__),
+                self.assertRaises(InvalidStatusChange),
+            ):
+                change()
         self.assertIs(target.status, AssignmentStatus.RELEASED)

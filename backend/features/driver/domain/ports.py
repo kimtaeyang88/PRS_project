@@ -19,69 +19,57 @@ from .assignment import Assignment
 from .driver import Driver, DriverAvailability
 
 
-class DriverRepository(Protocol) :
+class DriverRepository(Protocol):
     """
     기사 정보와 근무표 저장소
     """
 
-    async def list_drivers(self, company_id : str) -> list[Driver] :
+    async def list_drivers(self, company_id: str) -> list[Driver]:
         """
         가맹점의 전체 기사 목록 조회
         """
         ...
 
-
-    async def add_drivers(
-            self,
-            company_id : str,
-            drivers : Sequence[Driver]) -> None :
+    async def add_drivers(self, company_id: str, drivers: Sequence[Driver]) -> None:
         """
         가맹점에 기사 등록 (번호가 같은 기사가 있으면 그대로 둠)
         """
         ...
 
-
     async def list_availability(
-            self,
-            company_id : str,
-            work_date : date) -> list[DriverAvailability] :
+        self, company_id: str, work_date: date
+    ) -> list[DriverAvailability]:
         """
         해당 날짜의 근무표 조회
         """
         ...
 
-
     async def save_availability(
-            self,
-            company_id : str,
-            work_date : date,
-            availability : Sequence[DriverAvailability]) -> None :
+        self,
+        company_id: str,
+        work_date: date,
+        availability: Sequence[DriverAvailability],
+    ) -> None:
         """
         해당 날짜의 근무표 저장 (이미 있으면 새 내용으로 교체)
         """
         ...
 
 
-class AssignmentRepository(Protocol) :
+class AssignmentRepository(Protocol):
     """
     승인된 배정 저장소
     """
 
-    async def list_by_date(
-            self,
-            company_id : str,
-            work_date : date) -> list[Assignment] :
+    async def list_by_date(self, company_id: str, work_date: date) -> list[Assignment]:
         """
         해당 날짜의 배정 조회 (해제된 배정 포함)
         """
         ...
 
-
     async def save_all(
-            self,
-            company_id : str,
-            work_date : date,
-            assignments : Sequence[Assignment]) -> None :
+        self, company_id: str, work_date: date, assignments: Sequence[Assignment]
+    ) -> None:
         """
         해당 날짜의 배정 여러 건 저장
 

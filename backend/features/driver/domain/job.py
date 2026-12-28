@@ -19,40 +19,38 @@ from .enums import Handover, Leg, Terminal
 
 
 @dataclass(frozen=True, order=True)
-class JobKey :
+class JobKey:
     """
     작업 1건을 구분하는 값
 
     - 예약 1건에 입고와 출고가 모두 있으므로 예약 식별자만으로는 구분할 수 없음
     """
 
-    reservation_id : str  # 예약 식별자
-    leg : Leg             # 입고 / 출고 구분
+    reservation_id: str  # 예약 식별자
+    leg: Leg  # 입고 / 출고 구분
 
 
 @dataclass(frozen=True)
-class DriverJob :
+class DriverJob:
     """
     기사 1명이 필요한 입고 또는 출고 1건
     """
 
-    reservation_id : str                         # 예약 식별자
-    leg : Leg                                    # 입고 / 출고 구분
-    terminal : Terminal                          # 공항 터미널 (T1 / T2)
-    scheduled_at : datetime                      # 고객 약속 시각
-    handover : Handover = Handover.FACE_TO_FACE  # 인계 방식 (기본 : 대면)
-
+    reservation_id: str  # 예약 식별자
+    leg: Leg  # 입고 / 출고 구분
+    terminal: Terminal  # 공항 터미널 (T1 / T2)
+    scheduled_at: datetime  # 고객 약속 시각
+    handover: Handover = Handover.FACE_TO_FACE  # 인계 방식 (기본 : 대면)
 
     @property
-    def key(self) -> JobKey :
+    def key(self) -> JobKey:
         """
         이 작업을 구분하는 값
         """
         return JobKey(self.reservation_id, self.leg)
 
-
     @property
-    def is_flexible(self) -> bool :
+    def is_flexible(self) -> bool:
         """
         비대면 입고는 고객이 차를 맡긴 뒤 당일 안에만 회수하면 된다
         """
@@ -60,11 +58,11 @@ class DriverJob :
 
 
 @dataclass(frozen=True)
-class BusyInterval :
+class BusyInterval:
     """
     기사가 한 건에 묶이는 구간 (끝 시각 미포함)
     """
 
-    job_key : JobKey  # 어떤 작업인지 (예약 + 입고 / 출고)
-    start : datetime  # 출발 시각
-    end : datetime    # 복귀 시각 (미포함)
+    job_key: JobKey  # 어떤 작업인지 (예약 + 입고 / 출고)
+    start: datetime  # 출발 시각
+    end: datetime  # 복귀 시각 (미포함)

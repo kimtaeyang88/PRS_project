@@ -23,31 +23,31 @@ from .schedule import build_intervals, peak_count
 
 
 @dataclass(frozen=True)
-class SlotCount :
+class SlotCount:
     """
     특정 시각에 동시에 일하는 기사 수
     """
 
-    time : datetime  # 기준 시각
-    count : int      # 동시에 필요한 기사 수
+    time: datetime  # 기준 시각
+    count: int  # 동시에 필요한 기사 수
 
 
 @dataclass(frozen=True)
-class HeadcountForecast :
+class HeadcountForecast:
     """
     필요 인원 예측 결과
     """
 
-    need_min : int                   # 최소 필요 인원
-    need_max : int                   # 최대 필요 인원 (여유 시간 포함)
-    peak_at : datetime | None        # 가장 바쁜 시각 (예약이 없으면 None)
-    by_slot : tuple[SlotCount, ...]  # 시각별 필요 인원
+    need_min: int  # 최소 필요 인원
+    need_max: int  # 최대 필요 인원 (여유 시간 포함)
+    peak_at: datetime | None  # 가장 바쁜 시각 (예약이 없으면 None)
+    by_slot: tuple[SlotCount, ...]  # 시각별 필요 인원
 
 
 # 필요 인원 예측 계산
 def forecast_headcount(
-        jobs : Sequence[DriverJob],
-        rules : PlanningRules) -> HeadcountForecast :
+    jobs: Sequence[DriverJob], rules: PlanningRules
+) -> HeadcountForecast:
     """
     필요 인원 계산
 
@@ -62,7 +62,7 @@ def forecast_headcount(
     by_slot = tuple(
         SlotCount(t, sum(i.start <= t < i.end for i in intervals)) for t in times
     )
-    peak = max(by_slot, key=lambda s : s.count, default=None)
+    peak = max(by_slot, key=lambda s: s.count, default=None)
 
     return HeadcountForecast(
         need_min=peak_count(intervals),
@@ -73,9 +73,7 @@ def forecast_headcount(
 
 
 # 확정 인원 대비 부족한 기사 수
-def count_shortage(
-        confirmed_headcount : int,
-        available_count : int) -> int :
+def count_shortage(confirmed_headcount: int, available_count: int) -> int:
     """
     관리자가 확정한 인원보다 출근 가능한 기사가 몇 명 부족한지 계산
     """

@@ -41,8 +41,14 @@ class AdjustmentTest(TestCase):
 
     def change(self, plan, *choices):
         return change_drivers(
-            plan, choices, AssignReason.MANAGER_SELECTED,
-            self.jobs, self.candidates, self.drivers, self.rules, (),
+            plan,
+            choices,
+            AssignReason.MANAGER_SELECTED,
+            self.jobs,
+            self.candidates,
+            self.drivers,
+            self.rules,
+            (),
         )
 
     def picks(self, plan):
@@ -61,9 +67,7 @@ class AdjustmentTest(TestCase):
         plan = self.recommend([job("A", at(9)), job("B", at(9))])
         changed = self.change(plan, DriverChoice(A, "D2"), DriverChoice(B, "D1"))
         self.assertEqual(self.picks(changed), {A: "D2", B: "D1"})
-        self.assertIs(
-            changed.recommendations[0].reason, AssignReason.MANAGER_SELECTED
-        )
+        self.assertIs(changed.recommendations[0].reason, AssignReason.MANAGER_SELECTED)
 
     def test_job_can_be_left_unassigned(self):
         plan = self.recommend([job("A", at(9))])

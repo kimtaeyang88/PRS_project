@@ -45,9 +45,7 @@ class HeadcountTest(TestCase):
 
     def test_back_to_back_only_raises_max(self):
         # 9:50 건은 앞 기사가 복귀하는 9:25에 출발하므로 앞 건과 맞닿지만 겹치지 않는다.
-        result = forecast_headcount(
-            [job("A", at(9)), job("B", at(9, 50))], self.rules
-        )
+        result = forecast_headcount([job("A", at(9)), job("B", at(9, 50))], self.rules)
         self.assertEqual((result.need_min, result.need_max), (1, 2))
 
     def test_terminal_changes_duration(self):
@@ -72,7 +70,9 @@ class HeadcountTest(TestCase):
 
     def test_contactless_intake_moves_to_free_time(self):
         jobs = [job("A", at(9)), job("B", at(9), contactless=True)]
-        intervals = {i.job_key.reservation_id: i for i in build_intervals(jobs, self.rules)}
+        intervals = {
+            i.job_key.reservation_id: i for i in build_intervals(jobs, self.rules)
+        }
         self.assertEqual(intervals["B"].start, at(9, 25))
         self.assertEqual(forecast_headcount(jobs, self.rules).need_min, 1)
 

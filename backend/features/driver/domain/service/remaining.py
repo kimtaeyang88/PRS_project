@@ -17,19 +17,19 @@ from ..job import DriverJob
 
 
 @dataclass(frozen=True)
-class RemainingWork :
+class RemainingWork:
     """
     남은 작업과 확정된 기사 일정
     """
 
-    jobs : tuple[DriverJob, ...]                 # 아직 기사를 정해야 하는 작업
-    confirmed : tuple[ConfirmedAssignment, ...]  # 이미 확정된 기사 일정
+    jobs: tuple[DriverJob, ...]  # 아직 기사를 정해야 하는 작업
+    confirmed: tuple[ConfirmedAssignment, ...]  # 이미 확정된 기사 일정
 
 
 # 남은 작업 구분
 def find_remaining_work(
-        jobs : Sequence[DriverJob],
-        assignments : Sequence[Assignment]) -> RemainingWork :
+    jobs: Sequence[DriverJob], assignments: Sequence[Assignment]
+) -> RemainingWork:
     """
     이미 배정된 작업을 제외하고 남은 작업 구분
 

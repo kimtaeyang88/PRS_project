@@ -40,7 +40,10 @@ class AssignmentTest(TestCase):
 
     def picks(self, plan):
         return {
-            r.assignment.interval.job_key.reservation_id: (r.assignment.driver_id, r.reason)
+            r.assignment.interval.job_key.reservation_id: (
+                r.assignment.driver_id,
+                r.reason,
+            )
             for r in plan.recommendations
         }
 

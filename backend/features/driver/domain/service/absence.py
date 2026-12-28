@@ -18,8 +18,8 @@ from ..driver import DriverAvailability
 
 # 근무표에서 결원 기사를 출근 불가로 변경
 def mark_absent(
-        driver_id : str,
-        availability : Sequence[DriverAvailability]) -> list[DriverAvailability] :
+    driver_id: str, availability: Sequence[DriverAvailability]
+) -> list[DriverAvailability]:
     """
     결원 기사만 출근 불가로 바꾼 근무표 반환 (다시 추천되지 않도록 함)
     """
@@ -31,9 +31,8 @@ def mark_absent(
 
 # 결원 기사의 남은 배정 해제
 def release_absent_driver(
-        driver_id : str,
-        absent_from : datetime,
-        assignments : Sequence[Assignment]) -> list[Assignment] :
+    driver_id: str, absent_from: datetime, assignments: Sequence[Assignment]
+) -> list[Assignment]:
     """
     결원 시각 이후에 출발하는 배정만 해제하고 해제한 배정을 반환
 
@@ -46,6 +45,6 @@ def release_absent_driver(
         and a.detail.driver_id == driver_id
         and a.detail.interval.start >= absent_from
     ]
-    for assignment in released :
+    for assignment in released:
         assignment.release()
     return released

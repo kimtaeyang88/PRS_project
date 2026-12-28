@@ -67,7 +67,13 @@ class ReplacementTest(TestCase):
         for driver_id in ("D2", "D4"):
             with self.subTest(driver_id), self.assertRaises(InvalidPlan):
                 replace_driver(
-                    self.first, driver_id, "NEW", "M2",
-                    JOBS, self.saved, DRIVERS, RULES,
+                    self.first,
+                    driver_id,
+                    "NEW",
+                    "M2",
+                    JOBS,
+                    self.saved,
+                    DRIVERS,
+                    RULES,
                 )
         self.assertTrue(self.first.is_active)
