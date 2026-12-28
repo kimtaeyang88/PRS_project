@@ -78,7 +78,8 @@ class Confirmation(StrictModel):
     reservation_code: Label
     company_code: CompanyCode
     reservation_version: int = Field(ge=1, le=2_147_483_647)
-    recipient_id: str = Field(pattern=r"^TEST-[A-Za-z0-9_-]{1,40}$")
+    # 호출자가 전달한 내부 수신자 식별자를 결과에 그대로 사용합니다.
+    recipient_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,96}$")
     saved: Confirmed
     payment_confirmed: Confirmed
     variables: ConfirmationData
