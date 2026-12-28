@@ -28,7 +28,7 @@ DRIVERS = [
 def assigned(job, driver_id):
     interval = possible_intervals(job, RULES)[0]
     detail = ConfirmedAssignment(driver_id, job.terminal, interval)
-    return Assignment(f"ASG-{job.reservation_id}", detail)
+    return Assignment(f"ASG-{job.reservation_id}", detail, "M1")
 
 
 class ReplacementTest(TestCase):
@@ -49,15 +49,25 @@ class ReplacementTest(TestCase):
         self.assertEqual(found, {"ASG-B": ("D1", "D3")})
 
     def test_replacing_releases_the_old_assignment(self):
-        new = replace_driver(self.first, "D3", "NEW", JOBS, self.saved, DRIVERS, RULES)
+        new = replace_driver(
+            self.first, "D3", "NEW", "M2", JOBS, self.saved, DRIVERS, RULES
+        )
         self.assertFalse(self.first.is_active)
         self.assertEqual((new.assignment_id, new.detail.driver_id), ("NEW", "D3"))
         self.assertEqual(new.detail.interval, self.first.detail.interval)
+
+    def test_each_assignment_keeps_its_own_manager(self):
+        # M1이 승인한 배정을 M2가 바꾸면 새 배정에만 M2가 남는다.
+        new = replace_driver(
+            self.first, "D3", "NEW", "M2", JOBS, self.saved, DRIVERS, RULES
+        )
+        self.assertEqual((self.first.assigned_by, new.assigned_by), ("M1", "M2"))
 
     def test_unavailable_driver_changes_nothing(self):
         for driver_id in ("D2", "D4"):
             with self.subTest(driver_id), self.assertRaises(InvalidPlan):
                 replace_driver(
-                    self.first, driver_id, "NEW", JOBS, self.saved, DRIVERS, RULES
+                    self.first, driver_id, "NEW", "M2",
+                    JOBS, self.saved, DRIVERS, RULES,
                 )
         self.assertTrue(self.first.is_active)
