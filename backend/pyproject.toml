@@ -42,3 +42,9 @@ dev = [
 ]
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"] # re-export 허용
+
+[project.optional-dependencies]
+observability = [
+    "langfuse>=5.3,<6",
+    "opentelemetry-sdk>=1.46,<2",
+]

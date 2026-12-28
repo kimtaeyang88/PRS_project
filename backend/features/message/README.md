@@ -1,0 +1,65 @@
+# 예약 완료 메시지 감사 로그
+
+`wiring.create_message_service`와 `wire_message`를 통해 만든 서비스가 CHA-02 생성 시도를 기록합니다. 메시지 본문, 이름, 예약번호, 수신자, 업체, 원본 이벤트, 예외 원문은 감사 필드에 포함하지 않습니다.
+
+| 상태 | 의미 |
+| --- | --- |
+| started | 생성 요청 처리 시작 |
+| invalid_input | 이벤트 검증 실패 |
+| unknown_company | 해당 업체의 서비스명 설정 없음 |
+| render_failed | 템플릿 치환 실패 |
+| generated | 제목과 본문 생성 성공. 발송 여부는 알 수 없음 |
+
+## 실행 연결
+
+상위 워크플로우가 업무 전용 UUID를 생성해 `service.generate_confirmation(payload, run_id=run_id)`로 전달합니다. 고객·예약 UUID는 사용하지 않습니다. 생략하면 매 호출마다 새 UUID를 만듭니다. 동일 업무를 재시도할 때는 같은 실행 UUID를 넘깁니다.
+
+- `run_id`는 하이픈 없는 32자리 소문자 16진수로 기록합니다. Langfuse의 Trace ID와 같습니다.
+- `attempt_id`는 개별 호출의 시작과 결과를 짝짓습니다. 중복 발송을 막는 키로 쓰지 않습니다.
+- `occurred_at`은 UTC 기준입니다. `started`만 남은 시도는 결과를 확인해야 합니다.
+- 기록은 생성 범위에 한정됩니다. 승인·발송·재시도 결정·보상은 해당 기능이 연결될 때 별도로 기록해야 합니다.
+
+## 로컬 확인
+
+`backend`에서 실행합니다. 테스트는 임시 파일과 합성 입력을 사용합니다. SDK 테스트는 HTTP 요청 직전에 전송을 가로챕니다.
+
+```sh
+uv run --locked --extra observability python -m unittest discover -v
+```
+
+기본 기록 위치는 `~/.local/share/prs-message/audit.jsonl`입니다. 파일을 새로 만들 때 소유자만 읽고 쓰도록 설정합니다. 배포 환경에서는 `MESSAGE_AUDIT_PATH`에 쓰기 가능한 전용 영속 경로를 지정합니다. 보존 기간과 파일 순환 정책은 운영 전 결정합니다.
+
+## Langfuse 연결
+
+실행 프로세스에 아래 환경 변수를 주입합니다. SDK는 선택 의존성으로 `uv sync --locked --extra observability`로 설치합니다. 비밀키는 코드, 공유 문서, Git에 기록하지 않습니다.
+
+| 환경 변수 | 설정 |
+| --- | --- |
+| MESSAGE_LANGFUSE_ENABLED | 기본 꺼짐. 전송을 허용할 때만 true |
+| LANGFUSE_BASE_URL | 팀 서버 HTTPS 기본 URL |
+| LANGFUSE_PUBLIC_KEY | 해당 프로젝트 공개키 |
+| LANGFUSE_SECRET_KEY | 해당 프로젝트 비밀키 |
+
+SDK 전역 설정인 `LANGFUSE_TRACING_ENABLED=false`가 적용되면 추적이 꺼집니다. `message.audit.langfuse_unavailable` 경고가 나오면 SDK 설치와 주소·키 설정을 확인합니다. 원격 기록은 비동기입니다. `flush_audit()`는 대기 중인 전송을 처리하며 서버 저장을 보증하지 않습니다. 원격 장애 시 로컬 로그는 남지만 자동으로 재전송하지 않습니다. `message.audit.write_failed`가 뜨면 해당 기록기의 저장 상태를 확인합니다.
+
+### 합성 데이터 확인 예시
+
+아래 예시는 Langfuse가 활성화된 경우 실제 추적 이벤트를 보냅니다. 고객 알림은 보내지 않습니다. 로컬 검증만 하려면 `MESSAGE_LANGFUSE_ENABLED=false`로 실행합니다.
+
+```python
+from uuid import uuid4
+from tests.features.message.application.test_service import confirmation
+from wiring import create_message_service
+
+run_id = uuid4()
+service = create_message_service(company_names={"AA": "테스트 업체"})
+try:
+    service.generate_confirmation(confirmation(), run_id=run_id)
+finally:
+    service.flush_audit()
+    print(run_id.hex)
+```
+
+출력된 ID로 로컬 JSONL과 Langfuse 추적을 대조합니다. 같은 시도에 `message.confirmation.generate.started`와 `message.confirmation.generate.generated` 두 건이 있어야 합니다.
+
+© 2026 axfehlerlee (이정은). All rights reserved.

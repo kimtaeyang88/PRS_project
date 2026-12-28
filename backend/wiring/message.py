@@ -1,14 +1,41 @@
 # Copyright © 2026 axfehlerlee (이정은). All rights reserved.
-"""업체별 서비스명과 예약 완료 템플릿을 연결합니다."""
+"""업체별 서비스명과 예약 완료 템플릿, 감사 기록을 연결합니다."""
+
+import logging
+import os
+from pathlib import Path
 
 from features.message import MessageService
+from features.message.application.ports import AuditSink
+from features.message.infrastructure.audit import JsonlAudit, LangfuseAudit
 from features.message.infrastructure.catalog import load_confirmation
 from features.message.presentation.dependencies import provide_message_service
 
 
+def _audit_sinks() -> tuple[AuditSink, ...]:
+    path = os.getenv("MESSAGE_AUDIT_PATH") or "~/.local/share/prs-message/audit.jsonl"
+    local = JsonlAudit(Path(path).expanduser())
+    if os.getenv("MESSAGE_LANGFUSE_ENABLED", "").lower() != "true":
+        return (local,)
+    try:
+        remote = LangfuseAudit(
+            base_url=os.getenv("LANGFUSE_BASE_URL", "").strip(),
+            public_key=os.getenv("LANGFUSE_PUBLIC_KEY", "").strip(),
+            secret_key=os.getenv("LANGFUSE_SECRET_KEY", "").strip(),
+        )
+    except (ImportError, ValueError, RuntimeError, OSError):
+        logging.getLogger(__name__).warning(
+            "message.audit.langfuse_unavailable local_only"
+        )
+        return (local,)
+    return local, remote
+
+
 def create_message_service(*, company_names: dict[str, str]) -> MessageService:
-    """예약 이벤트로 전달받는 두 글자 업체 코드에 서비스명을 연결합니다. 예시 {"AA": "차부탁해 실습"}."""
-    return MessageService(load_confirmation(), company_names)
+    """예약 이벤트로 전달받는 두 글자 업체 코드에 서비스명을 연결합니다."""
+    return MessageService(
+        load_confirmation(), company_names, audit_sinks=_audit_sinks()
+    )
 
 
 def wire_message(app, *, company_names: dict[str, str]) -> None:

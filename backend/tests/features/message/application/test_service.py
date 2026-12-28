@@ -1,9 +1,12 @@
 # Copyright © 2026 axfehlerlee (이정은). All rights reserved.
 """합성 입력부터 최종 고객 문구까지 공개 호출 경로로 검사합니다."""
 
+import os
 from copy import deepcopy
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch as env_patch
 
 from pydantic import ValidationError
 
@@ -33,6 +36,14 @@ def confirmation():
 
 class ConfirmationServiceTest(TestCase):
     def setUp(self):
+        tmp = self.enterContext(TemporaryDirectory())
+        self.enterContext(
+            env_patch.dict(
+                os.environ,
+                MESSAGE_LANGFUSE_ENABLED="false",
+                MESSAGE_AUDIT_PATH=f"{tmp}/audit.jsonl",
+            )
+        )
         self.names = {"AA": "차부탁해 실습", "AB": "주차대행 예시 B"}
         self.service = create_message_service(company_names=self.names)
         self.event = confirmation()
