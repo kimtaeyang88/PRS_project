@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import Shift
 from ..job import BusyInterval, DriverJob, JobKey
-from ..rules import PlanningRules
+from ..rules import KST, PlanningRules
 from .schedule import possible_intervals
 
 
@@ -57,11 +57,12 @@ class SelectionResult:
 # 출발 시각 기준 근무 시간대 일치 여부 확인
 def _in_shift(interval: BusyInterval, shift: Shift, rules: PlanningRules) -> bool:
     """
-    출발 시각이 근무 시간대에 드는지 확인 (복귀 시각은 보지 않음)
+    한국 시간 기준 출발 시각이 근무 시간대에 드는지 확인 (복귀 시각은 보지 않음)
     """
     if shift is Shift.ALL_DAY:
         return True
-    is_afternoon = interval.start.time() >= rules.afternoon_starts_at
+    departure = interval.start.astimezone(KST).time()
+    is_afternoon = departure >= rules.afternoon_starts_at
     return is_afternoon == (shift is Shift.AFTERNOON)
 
 

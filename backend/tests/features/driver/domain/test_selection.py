@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from unittest import TestCase
 
 from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
@@ -52,6 +52,17 @@ class SelectionTest(TestCase):
         # 12:20 약속은 11:55, 12:25 약속은 12:00에 출발한다.
         self.assertEqual(self.ids(intake("A", at(12, 20)), drivers), ("AM",))
         self.assertEqual(self.ids(intake("A", at(12, 25)), drivers), ("PM",))
+
+    def test_shift_uses_korean_time(self):
+        drivers = [
+            DriverAvailability("AM", True, Shift.MORNING),
+            DriverAvailability("PM", True, Shift.AFTERNOON),
+        ]
+        # 같은 시각을 UTC로 전달해도 한국 시간으로 오전 / 오후를 판단한다.
+        for when, expected in ((at(9), ("AM",)), (at(15), ("PM",))):
+            with self.subTest(when=when):
+                job = intake("A", when.astimezone(UTC))
+                self.assertEqual(self.ids(job, drivers), expected)
 
     def test_gap_after_confirmed_job(self):
         confirmed = [busy("D1", at(8), at(9))]
