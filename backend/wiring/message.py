@@ -3,7 +3,11 @@
 
 import logging
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
+
+from fastapi import FastAPI
+from starlette.concurrency import run_in_threadpool
 
 from features.message import MessageService
 from features.message.application.ports import AuditSink
@@ -38,6 +42,18 @@ def create_message_service(*, company_names: dict[str, str]) -> MessageService:
     )
 
 
-def wire_message(app, *, company_names: dict[str, str]) -> None:
+def wire_message(app: FastAPI, *, company_names: dict[str, str]) -> None:
+    """FastAPI 앱 조립 시 한 번 호출해 서비스와 종료 처리를 연결합니다."""
     service = create_message_service(company_names=company_names)
     app.dependency_overrides[provide_message_service] = lambda: service
+    existing_lifespan = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        try:
+            async with existing_lifespan(application) as state:
+                yield state
+        finally:
+            await run_in_threadpool(service.flush_audit)
+
+    app.router.lifespan_context = lifespan

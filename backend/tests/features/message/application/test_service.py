@@ -2,12 +2,14 @@
 """합성 입력부터 최종 고객 문구까지 공개 호출 경로로 검사합니다."""
 
 import os
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch as env_patch
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from features.message.presentation.dependencies import provide_message_service
@@ -234,7 +236,7 @@ class ConfirmationServiceTest(TestCase):
             self.assertNotIn(private, result["title"] + result["body"])
 
     def test_wiring_reuses_service_within_one_app(self):
-        app = SimpleNamespace(dependency_overrides={})
+        app = FastAPI()
         wire_message(app, company_names=self.names)
         resolve = app.dependency_overrides[provide_message_service]
         self.assertIs(resolve(), resolve())
@@ -242,3 +244,26 @@ class ConfirmationServiceTest(TestCase):
             resolve().generate_confirmation(self.event),
             self.service.generate_confirmation(self.event),
         )
+
+    def test_fastapi_shutdown_flushes_after_existing_lifespan(self):
+        events = []
+
+        @asynccontextmanager
+        async def lifespan(app):
+            events.append("startup")
+            yield
+            events.append("shutdown")
+
+        app = FastAPI(lifespan=lifespan)
+        wire_message(app, company_names=self.names)
+        service = app.dependency_overrides[provide_message_service]()
+        with env_patch.object(
+            service, "flush_audit", side_effect=lambda: events.append("flush")
+        ) as flush:
+            with TestClient(app):
+                service.generate_confirmation(self.event)
+                self.assertEqual(events, ["startup"])
+                flush.assert_not_called()
+            flush.assert_called_once_with()
+
+        self.assertEqual(events, ["startup", "shutdown", "flush"])

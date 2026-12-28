@@ -6,10 +6,9 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
-from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase, skipUnless
+from unittest import TestCase
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -110,6 +109,19 @@ class AuditTest(TestCase):
         ):
             self.assertNotIn(value, data)
 
+    def test_writes_to_new_file_after_external_rotation(self):
+        self.service.generate_confirmation(self.event)
+        archived = self.path.with_suffix(".jsonl.1")
+        original = self.path.read_bytes()
+        self.path.rename(archived)
+
+        self.service.generate_confirmation(self.event)
+        self.assertEqual(archived.read_bytes(), original)
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(
+            [row["outcome"] for row in self.records()], ["started", "generated"]
+        )
+
     def test_reject_unsafe_run_id(self):
         for value in (UUID(int=0), "secret-value"):
             with self.assertRaises(ValueError):
@@ -174,7 +186,6 @@ class AuditTest(TestCase):
             ["started", "generated", "started", "invalid_input"],
         )
 
-    @skipUnless(find_spec("langfuse"), "uv sync --extra observability")
     def test_real_sdk_trace_id_and_safe_otlp_body(self):
         from langfuse import propagate_attributes
         from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (

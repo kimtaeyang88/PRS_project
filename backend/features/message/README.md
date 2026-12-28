@@ -24,14 +24,17 @@
 `backend`에서 실행합니다. 테스트는 임시 파일과 합성 입력을 사용합니다. SDK 테스트는 HTTP 요청 직전에 전송을 가로챕니다.
 
 ```sh
-uv run --locked --extra observability python -m unittest discover -v
+uv sync --locked
+uv run --locked pytest -q
 ```
 
-기본 기록 위치는 `~/.local/share/prs-message/audit.jsonl`입니다. 파일을 새로 만들 때 소유자만 읽고 쓰도록 설정합니다. 배포 환경에서는 `MESSAGE_AUDIT_PATH`에 쓰기 가능한 전용 영속 경로를 지정합니다. 보존 기간과 파일 순환 정책은 운영 전 결정합니다.
+기본 개발 의존성에 관측 SDK를 포함하므로 로컬과 백엔드 CI에서 전송 데이터 검사가 실행됩니다. 이 테스트는 합성 자격 증명과 가로챈 HTTP 요청을 사용합니다.
+
+기본 기록 위치는 `~/.local/share/prs-message/audit.jsonl`입니다. 파일을 새로 만들 때 소유자만 읽고 쓰도록 설정합니다. 배포 환경에서는 `MESSAGE_AUDIT_PATH`에 쓰기 가능한 전용 영속 경로를 지정합니다. 운영 환경에서 보존 기간, 용량 한도, 순환 및 삭제 정책을 정합니다. 기록기는 파일을 매번 열고 닫으므로 외부에서 파일 이름을 바꾸면 다음 기록에서 원래 경로에 권한 0600으로 새 파일을 만듭니다. 보관 파일도 소유자만 접근할 수 있도록 유지합니다.
 
 ## Langfuse 연결
 
-실행 프로세스에 아래 환경 변수를 주입합니다. SDK는 선택 의존성으로 `uv sync --locked --extra observability`로 설치합니다. 비밀키는 코드, 공유 문서, Git에 기록하지 않습니다.
+실행 프로세스에 아래 환경 변수를 주입합니다. 개발 환경의 기본 의존성에 SDK가 포함됩니다. 개발 의존성을 제외한 배포에서는 `uv sync --locked --extra observability`로 설치합니다. 비밀키는 코드, 공유 문서, Git에 기록하지 않습니다.
 
 | 환경 변수 | 설정 |
 | --- | --- |
@@ -40,7 +43,7 @@ uv run --locked --extra observability python -m unittest discover -v
 | LANGFUSE_PUBLIC_KEY | 해당 프로젝트 공개키 |
 | LANGFUSE_SECRET_KEY | 해당 프로젝트 비밀키 |
 
-SDK 전역 설정인 `LANGFUSE_TRACING_ENABLED=false`가 적용되면 추적이 꺼집니다. `message.audit.langfuse_unavailable` 경고가 나오면 SDK 설치와 주소·키 설정을 확인합니다. 원격 기록은 비동기입니다. `flush_audit()`는 대기 중인 전송을 처리하며 서버 저장을 보증하지 않습니다. 원격 장애 시 로컬 로그는 남지만 자동으로 재전송하지 않습니다. `message.audit.write_failed`가 뜨면 해당 기록기의 저장 상태를 확인합니다.
+SDK 전역 설정인 `LANGFUSE_TRACING_ENABLED=false`가 적용되면 추적이 꺼집니다. `message.audit.langfuse_unavailable` 경고가 나오면 SDK 설치와 주소·키 설정을 확인합니다. 원격 기록은 비동기입니다. FastAPI 앱 조립 시 라우터 등록 후 wire_message()를 한 번 호출하면, 정상 종료 시 기존 lifespan 정리가 끝난 뒤 flush_audit()를 작업 스레드에서 호출합니다. FastAPI 밖에서 서비스를 생성한 호출자는 종료 시 직접 호출합니다. `flush_audit()`는 대기 중인 전송을 처리하며 서버 저장을 보증하지 않습니다. 원격 장애 시 로컬 로그는 남지만 자동으로 재전송하지 않습니다. `message.audit.write_failed`가 뜨면 해당 기록기의 저장 상태를 확인합니다.
 
 ### 합성 데이터 확인 예시
 
