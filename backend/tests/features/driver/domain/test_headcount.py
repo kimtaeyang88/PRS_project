@@ -1,11 +1,14 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from unittest import TestCase
 
 from features.driver.domain.enums import Handover, Leg, Terminal
 from features.driver.domain.job import DriverJob
 from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.headcount import count_shortage, forecast_headcount
-from features.driver.domain.service.schedule import build_intervals
+from features.driver.domain.service.schedule import (
+    build_intervals,
+    possible_intervals,
+)
 
 KST = timezone(timedelta(hours=9))
 
@@ -81,6 +84,14 @@ class HeadcountTest(TestCase):
             [job("A", at(22, 30), contactless=True)], self.rules
         )
         self.assertEqual(interval.start, at(22, 5))
+
+    def test_contactless_deadline_uses_korean_time(self):
+        # 같은 시각을 UTC로 전달해도 한국 시간 22:00까지 복귀한다.
+        for when in (at(8), at(9)):
+            with self.subTest(when=when):
+                contactless = job("A", when.astimezone(UTC), contactless=True)
+                last = possible_intervals(contactless, self.rules)[-1]
+                self.assertEqual(last.end, at(22))
 
     def test_shortage_is_never_negative(self):
         self.assertEqual(count_shortage(4, 3), 1)

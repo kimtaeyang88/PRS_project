@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 
 from ..enums import Handover, Leg
 from ..job import BusyInterval, DriverJob
-from ..rules import PlanningRules
+from ..rules import KST, PlanningRules
 
 # 비대면 입고 시간을 찾을 때 옮겨 보는 간격
 _STEP = timedelta(minutes=5)
@@ -74,11 +74,11 @@ def possible_intervals(job: DriverJob, rules: PlanningRules) -> list[BusyInterva
     if not job.is_flexible:
         return options
 
-    # 비대면 입고는 회수 마감까지 5분씩 옮기며 추가
+    # 비대면 입고는 회수 마감(한국 시간)까지 5분씩 옮기며 추가
     deadline = datetime.combine(
-        job.scheduled_at.date(),
+        job.scheduled_at.astimezone(KST).date(),
         rules.contactless_intake_deadline,
-        tzinfo=job.scheduled_at.tzinfo,
+        tzinfo=KST,
     )
     start += _STEP
     while start + duration <= deadline:
