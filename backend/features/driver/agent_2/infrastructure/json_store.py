@@ -18,13 +18,15 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
     - 오류 : 필수 파일 없음 FileNotFoundError, 시각 오프셋 없음 / 근무 구간 시작일이 work_date와 다름 / 값 오류 ValueError
     - 검사 : 만들 때 모든 테이블의 company_id는 문자열, work_date는 YYYY-MM-DD 문자열이어야 하고
         근무표 / 배정의 기사는 같은 가맹점의 drivers.json 행에 있어야 함 (어기면 ValueError, 조용히 빠지는 행을 막음)
+        같은 (company_id, work_date, driver_id)의 근무표 행, 같은 (company_id, work_date, reservation_id, leg)의 작업 행이
+        두 번 이상이면 ValueError (선별 결과에 같은 작업·기사가 중복되는 것을 막음)
         메모리 쓰기(save_availability, save_all)도 같은 가맹점에 등록된 기사만 받음
     - 오류 메시지에는 파일 이름, 열 이름, 행 식별자(id / driver_id / reservation_id)만 담고 행의 다른 값(이름, 전화번호 등)은 담지 않음
 2. 내부 헬퍼
     - _read_table : 파일 1개를 행 목록으로 읽음
     - _where : 오류 메시지용 위치 문구 (파일 이름 + 행 식별자)
     - _need / _enum / _time / _windows : 열 값 꺼내기, enum 변환, 시각 변환, 근무 구간 변환
-    - _check_tables / _check_driver_ids : 읽은 테이블의 열 형식 / 기사 존재 검사
+    - _check_tables / _check_driver_ids / _check_unique : 읽은 테이블의 열 형식 / 기사 존재 / 중복 행 검사
     - _driver / _availability / _job / _assignment : 행 → entity
     - _driver_row / _availability_row / _assignment_row : entity → 행 (메모리 쓰기용)
 """
@@ -300,6 +302,8 @@ def _check_tables(
     - 모든 테이블 : company_id는 문자열
     - 근무표 / 작업 / 배정 : work_date는 YYYY-MM-DD 문자열
     - 근무표 / 배정 : driver_id는 같은 company_id의 drivers.json 행에 있어야 함
+    - 근무표 : (company_id, work_date, driver_id)가 같은 행이 두 번이면 안 됨
+    - 작업 : (company_id, work_date, reservation_id, leg)가 같은 행이 두 번이면 안 됨
     """
     tables = (
         (DRIVERS_FILE, drivers, False),
@@ -326,6 +330,28 @@ def _check_tables(
             where = _where(table, row)
             driver_id = _need(row, "driver_id", where)
             _check_driver_ids(drivers, str(row["company_id"]), [driver_id], where)
+    _check_unique(AVAILABILITY_FILE, availability, ("driver_id",))
+    _check_unique(JOBS_FILE, jobs, ("reservation_id", "leg"))
+
+
+def _check_unique(table: str, rows: Sequence[Row], columns: Sequence[str]) -> None:
+    """
+    (company_id, work_date, *columns)가 같은 행이 두 번 있으면 ValueError
+
+    - 키 열 값이 없는 행은 건너뜀 (그 행은 읽을 때 필수 열 오류로 알림)
+    - 메시지에는 파일 이름과 키 열 이름 / 값만 담음 (행의 다른 값은 담지 않음)
+    """
+    seen: set[tuple[str, ...]] = set()
+    for row in rows:
+        values = [row.get(c) for c in ("company_id", "work_date", *columns)]
+        if any(not isinstance(v, str | int) or isinstance(v, bool) for v in values):
+            continue
+        key = tuple(str(v) for v in values)
+        if key in seen:
+            names = ("company_id", "work_date", *columns)
+            keys = ", ".join(f"{n}={v}" for n, v in zip(names, key, strict=True))
+            raise ValueError(f"{_where(table, row)}: 같은 행이 두 번 있습니다 ({keys})")
+        seen.add(key)
 
 
 def _check_driver_ids(
