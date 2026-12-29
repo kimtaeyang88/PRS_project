@@ -14,6 +14,7 @@ from features.message.application.ports import AuditSink
 from features.message.infrastructure.audit import JsonlAudit, LangfuseAudit
 from features.message.infrastructure.catalog import load_confirmation
 from features.message.presentation.dependencies import provide_message_service
+from shared.environment import load_environment
 
 
 def _audit_limit(name: str, default: int, *, minimum: int = 1) -> int:
@@ -64,6 +65,7 @@ def _audit_sinks() -> tuple[AuditSink, ...]:
 
 def create_message_service(*, company_names: dict[str, str]) -> MessageService:
     """예약 이벤트로 전달받는 두 글자 업체 코드에 서비스명을 연결합니다."""
+    load_environment()
     return MessageService(
         load_confirmation(), company_names, audit_sinks=_audit_sinks()
     )

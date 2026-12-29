@@ -23,6 +23,8 @@ from wiring import create_message_service
 class AuditTest(TestCase):
     def setUp(self):
         self.path = Path(self.enterContext(TemporaryDirectory())) / "audit.jsonl"
+        self.env_file = self.path.with_name(".env")
+        self.enterContext(patch("shared.environment._ENV_FILE", self.env_file))
         self.enterContext(
             patch.dict(
                 os.environ,
@@ -42,6 +44,48 @@ class AuditTest(TestCase):
 
     def archives(self):
         return list(self.path.parent.glob("audit.jsonl.*.bak"))
+
+    def test_dotenv_supplies_settings_before_audit_sinks_are_created(self):
+        self.env_file.write_text(
+            "MESSAGE_LANGFUSE_ENABLED=true\n"
+            "LANGFUSE_BASE_URL=https://audit.invalid\n"
+            "LANGFUSE_PUBLIC_KEY=pk-lf-local\n"
+            "LANGFUSE_SECRET_KEY=secret-value\n",
+            encoding="utf-8",
+        )
+        del os.environ["MESSAGE_LANGFUSE_ENABLED"]
+        with patch("wiring.message.LangfuseAudit") as remote:
+            service = create_message_service(company_names=self.names)
+            service.generate_confirmation(self.event)
+        remote.assert_called_once_with(
+            base_url="https://audit.invalid",
+            public_key="pk-lf-local",
+            secret_key="secret-value",
+        )
+        self.assertEqual(remote.return_value.write.call_count, 2)
+        self.assert_private(self.path.read_text())
+
+    def test_process_can_disable_remote_even_when_dotenv_enables_it(self):
+        del os.environ["MESSAGE_AUDIT_PATH"]
+        self.env_file.write_text(
+            f'MESSAGE_AUDIT_PATH="{self.path}"\nMESSAGE_LANGFUSE_ENABLED=true\n',
+            encoding="utf-8",
+        )
+        with patch("wiring.message.LangfuseAudit") as remote:
+            service = create_message_service(company_names=self.names)
+            service.generate_confirmation(self.event)
+        remote.assert_not_called()
+        self.assertEqual(
+            [r["outcome"] for r in self.records()], ["started", "generated"]
+        )
+
+    def test_unreadable_dotenv_keeps_process_settings_and_logs_no_values(self):
+        self.env_file.write_bytes(b"LANGFUSE_SECRET_KEY=secret-value\xff")
+        with self.assertLogs("shared.environment", level="WARNING") as log:
+            service = create_message_service(company_names=self.names)
+        self.assert_private(str(log.output))
+        service.generate_confirmation(self.event)
+        self.assertEqual(len(self.records()), 2)
 
     def test_new_utc_day_rotates_and_prunes_only_expired_managed_files(self):
         self.service.generate_confirmation(self.event)
@@ -335,6 +379,7 @@ class AuditTest(TestCase):
 
     def test_real_sdk_trace_id_and_safe_otlp_body(self):
         from langfuse import propagate_attributes
+        from opentelemetry import trace
         from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
             ExportTraceServiceRequest,
         )
@@ -355,7 +400,14 @@ class AuditTest(TestCase):
             patch("requests.Session.send", return_value=response) as send,
             propagate_attributes(user_id="private-user", session_id="private-session"),
         ):
+            provider = trace.get_tracer_provider()
             service = create_message_service(company_names=self.names)
+            self.assertIs(trace.get_tracer_provider(), provider)
+            # 같은 프로세스의 다른 기능에서 생성한 AI 기록은 감사 전송에 섞이면 안 됩니다.
+            trace.get_tracer("other.feature").start_span(
+                "other.request",
+                attributes={"gen_ai.input.messages": "other-private-input"},
+            ).end()
             recipient_id = "1ac8d6a3-18e7-4de7-9fe6-ed08a27b8cdb"
             result = service.generate_confirmation(
                 self.event | {"recipient_id": recipient_id}, run_id=run_id
@@ -380,6 +432,7 @@ class AuditTest(TestCase):
             self.assertNotIn(recipient_id.encode(), body)
             self.assertNotIn(b"private-user", body)
             self.assertNotIn(b"private-session", body)
+            self.assertNotIn(b"other-private-input", body)
             batch = ExportTraceServiceRequest.FromString(body)
             for resource in batch.resource_spans:
                 for scope in resource.scope_spans:

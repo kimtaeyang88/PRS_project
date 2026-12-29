@@ -42,15 +42,15 @@ uv run --locked pytest -q
 
 ## Langfuse 연결
 
-저장소 루트의 [env.sample](../../../env.sample)에서 메시지 설정을 복사해 루트 `.env`에 추가합니다. 기존 DB 설정은 유지합니다. 기본값으로는 로컬에만 기록합니다. Langfuse를 사용하려면 `.env`에 HTTPS 주소와 두 키를 입력하고 `MESSAGE_LANGFUSE_ENABLED=true`로 변경합니다.
+저장소 루트의 [.env.example](../../../.env.example)에서 메시지 감사 로그 항목을 같은 폴더의 `.env`에 추가합니다. 기본값은 로컬 파일 기록입니다. 팀 Langfuse 서버에도 기록하려면 HTTPS 주소와 두 키를 입력하고 `MESSAGE_LANGFUSE_ENABLED=true`로 변경합니다.
 
-`backend`에서 다음 명령으로 `.env`를 읽어 Python을 시작한 뒤 아래 합성 데이터 예시를 실행합니다. 이미 설정된 프로세스 환경변수가 파일의 값보다 우선합니다.
+`wire_message()`와 단독 실행 모두 `create_message_service()`에서 감사 기록기를 만들기 전에 `load_dotenv()`로 루트 `.env`를 읽습니다. 실행 폴더에 관계없이 같은 파일을 사용하며, 서버에 이미 설정된 값이 우선합니다. 파일이 없으면 환경변수와 기본값을 사용합니다. 파일 변경 후에는 프로세스를 다시 시작합니다.
+
+`backend`에서 다음 명령으로 Python을 시작한 뒤 아래 합성 데이터 예시를 실행합니다.
 
 ```sh
-uv run --locked --env-file ../.env python
+uv run --locked python
 ```
-
-메시지 서비스는 생성 시점에 환경변수를 읽습니다. 다른 진입점에서는 기본 의존성인 `python-dotenv`의 `load_dotenv()`로 서비스 생성 전에 설정을 불러올 수도 있습니다.
 
 개발 환경의 기본 의존성에 SDK가 포함됩니다. 개발 의존성을 제외한 배포에서는 `uv sync --locked --no-dev --extra observability`로 설치합니다. 비밀키는 코드, 공유 문서, Git에 기록하지 않습니다.
 
@@ -66,9 +66,9 @@ uv run --locked --env-file ../.env python
 | LANGFUSE_SECRET_KEY | 해당 프로젝트 비밀키 |
 | LANGFUSE_TRACING_ENABLED | SDK 추적 설정. 예시는 true이며 false이면 원격 추적 꺼짐 |
 
-파일 제한값은 정수로 입력합니다. 잘못된 값은 `message.audit.invalid_setting` 경고를 남기고 해당 항목의 기본값을 사용합니다. 설정 변경 후 서비스를 다시 생성합니다.
+파일 제한값은 정수로 입력합니다. 잘못된 값은 `message.audit.invalid_setting` 경고를 남기고 해당 항목의 기본값을 사용합니다.
 
-Langfuse SDK는 OpenTelemetry를 기반으로 동작합니다. `LangfuseAudit`는 메시지 전용 `TracerProvider`를 직접 구성해 서비스 이름(`prs-message`)과 샘플링 설정을 전역 추적 설정과 분리합니다. 실행 ID는 Langfuse의 `trace_context`에 명시하고, 감사 필드만 전달합니다.
+Langfuse SDK가 감사 기록을 기존 팀 Langfuse 서버로 직접 보냅니다. 별도의 OpenTelemetry 수집 서버(Collector)나 추가 DB는 필요 없습니다. 다른 기능의 AI 입력까지 함께 전송되는 것을 막기 위해 `LangfuseAudit`는 파이썬 코드에서 메시지 전용 추적 설정(`TracerProvider`)을 사용합니다. 실행 ID는 Langfuse의 `trace_context`에 전달합니다.
 
 `message.audit.langfuse_unavailable` 경고가 나오면 SDK 설치와 주소·키 설정을 확인합니다. 원격 기록은 비동기입니다. FastAPI 앱 조립 시 라우터 등록 후 `wire_message()`를 한 번 호출하면, 정상 종료 시 기존 lifespan 정리가 끝난 뒤 `flush_audit()`를 작업 스레드에서 호출합니다. FastAPI 밖에서 서비스를 생성한 호출자는 종료 시 직접 호출합니다. `flush_audit()`는 대기 중인 전송을 처리하며 서버 저장을 보증하지 않습니다. 원격 장애 시 로컬에 성공적으로 기록한 로그는 유지되며 자동 재전송은 하지 않습니다.
 

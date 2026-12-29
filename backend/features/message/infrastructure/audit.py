@@ -146,6 +146,7 @@ class LangfuseAudit:
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 
+        # 전역 추적 설정을 공유하면 다른 기능의 AI 입력까지 전송될 수 있습니다.
         self._client = Langfuse(
             base_url=base_url.rstrip("/"),
             public_key=public_key,

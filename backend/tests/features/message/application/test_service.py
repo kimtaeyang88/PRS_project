@@ -42,6 +42,7 @@ class ConfirmationServiceTest(TestCase):
         self.enterContext(
             env_patch.dict(
                 os.environ,
+                PYTHON_DOTENV_DISABLED="1",
                 MESSAGE_LANGFUSE_ENABLED="false",
                 MESSAGE_AUDIT_PATH=f"{tmp}/audit.jsonl",
             )
