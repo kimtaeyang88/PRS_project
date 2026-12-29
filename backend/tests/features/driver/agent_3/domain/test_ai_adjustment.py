@@ -1,9 +1,12 @@
+from dataclasses import replace
 from datetime import datetime
 from unittest import TestCase
 
 from features.driver.agent_3.domain.ai_adjustment import (
     adjustable_part,
     apply_ai_choices,
+    can_adjust,
+    can_retry,
 )
 from features.driver.agent_3.domain.chain_assignment import chain_unassigned
 from features.driver.agent_3.domain.travel_times import FieldRules
@@ -52,6 +55,19 @@ class AiAdjustmentTest(TestCase):
             [r.assignment.interval.job_key for r in free.recommendations], [self.late]
         )
         self.assertEqual([c.job_key for c in candidates], [self.late])
+
+    def test_ai_is_needed_only_when_free_jobs_remain(self):
+        self.assertTrue(can_adjust(self.plan))
+        chained_only = tuple(
+            r
+            for r in self.plan.recommendations
+            if r.assignment.interval.job_key != self.late
+        )
+        self.assertFalse(can_adjust(replace(self.plan, recommendations=chained_only)))
+
+    def test_retry_is_limited(self):
+        rules = FieldRules(max_ai_attempts=2)
+        self.assertEqual([can_retry(n, rules) for n in (1, 2)], [True, False])
 
     def test_change_is_applied_and_chain_is_kept(self):
         changed = self.apply(DriverChoice(self.late, "D1", "변경"))

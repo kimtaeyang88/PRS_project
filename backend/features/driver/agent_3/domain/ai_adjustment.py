@@ -3,9 +3,11 @@
 
 AI가 바꿀 수 있는 배정을 정하고, 바꾼 결과가 규칙에 맞는지 확인
 
-1. adjustable_part
+1. can_adjust / can_retry
+    - AI에게 맡길 배정이 있는지 / 실패했을 때 다시 요청할지
+2. adjustable_part
     - AI에게 맡길 배정만 고르기
-2. apply_ai_choices
+3. apply_ai_choices
     - AI가 바꾼 내용을 확인하고 추천표에 반영
 """
 
@@ -19,6 +21,23 @@ from ...domain.service.adjustment import DriverChoice, change_drivers
 from ...domain.service.assignment import AssignmentPlan
 from ...domain.service.selection import JobCandidates
 from .chain_assignment import ChainedPlan, merge_chained, split_chained
+
+
+# AI에게 맡길 배정이 있는지 확인
+def can_adjust(plan: ChainedPlan) -> bool:
+    """
+    묶은 배정을 빼고도 추천한 배정이 남아 있으면 가능
+    """
+    free, _ = split_chained(plan)
+    return bool(free.recommendations)
+
+
+# 실패했을 때 다시 요청할지 확인
+def can_retry(attempts: int, rules: PlanningRules) -> bool:
+    """
+    AI 조정 최대 시도 횟수보다 적게 시도했으면 가능
+    """
+    return attempts < rules.max_ai_attempts
 
 
 # AI에게 맡길 배정 고르기
