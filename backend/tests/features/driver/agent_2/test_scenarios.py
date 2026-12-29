@@ -1,12 +1,18 @@
-"""tests/fixtures/driver 시나리오 폴더를 실행해 손계산 기대값과 select_candidates 결과를 비교한다."""
+"""tests/fixtures/driver 시나리오 폴더를 JsonStore로 읽어 손계산 기대값과 select_candidates 결과를 비교한다.
 
+경로: JsonStore + input.json -> load_selection_inputs -> select_candidates
+"""
+
+import asyncio
+import json
+from datetime import date
 from pathlib import Path
 from unittest import TestCase, skipUnless
 
+from features.driver.agent_2.application.load_inputs import load_selection_inputs
 from features.driver.agent_2.domain.entities import PlanningRules
+from features.driver.agent_2.infrastructure.json_store import JsonStore
 from features.driver.domain.service.selection import select_candidates
-
-from .dummy_loader import load_scenario
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "driver"
 
@@ -49,6 +55,33 @@ def compare(expected: dict, result) -> list[str]:
     return diffs
 
 
+def read_json(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def run_scenario(folder: Path):
+    """폴더의 저장소와 input.json으로 선별 결과를 만든다."""
+    store = JsonStore(folder)
+    given = read_json(folder / "input.json")
+    inputs = asyncio.run(
+        load_selection_inputs(
+            store,
+            store,
+            store,
+            given["company_id"],
+            date.fromisoformat(given["work_date"]),
+            given["excluded_driver_ids"],
+        )
+    )
+    return select_candidates(
+        inputs.jobs,
+        inputs.availability,
+        PlanningRules(),
+        inputs.confirmed,
+        inputs.excluded_driver_ids,
+    )
+
+
 @skipUnless(FIXTURES.is_dir(), "tests/fixtures/driver 폴더가 없어 건너뜀")
 class ScenarioTest(TestCase):
     def test_scenarios(self):
@@ -58,19 +91,13 @@ class ScenarioTest(TestCase):
                 if error_file.exists():
                     error = ERRORS[error_file.read_text(encoding="utf-8").strip()]
                     with self.assertRaises(error):
-                        load_scenario(folder)
+                        run_scenario(folder)
                     continue
 
-                scenario = load_scenario(folder)
-                self.assertIsNotNone(scenario.expected, "expected.json 이 없습니다")
-                result = select_candidates(
-                    scenario.jobs,
-                    scenario.availability,
-                    PlanningRules(),
-                    scenario.confirmed,
-                    scenario.excluded_driver_ids,
-                )
-                diffs = compare(scenario.expected, result)
+                expected_file = folder / "expected.json"
+                self.assertTrue(expected_file.exists(), "expected.json 이 없습니다")
+                expected = read_json(expected_file)
+                diffs = compare(expected, run_scenario(folder))
                 if diffs:
-                    note = " (question)" if scenario.expected["question"] else ""
+                    note = " (question)" if expected["question"] else ""
                     self.fail(f"{folder.name}{note}\n" + "\n".join(diffs))
