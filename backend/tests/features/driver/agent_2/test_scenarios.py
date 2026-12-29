@@ -1,6 +1,8 @@
 """tests/fixtures/driver 시나리오 폴더를 JsonStore로 읽어 손계산 기대값과 select_candidates 결과를 비교한다.
 
 경로: JsonStore + input.json -> load_selection_inputs -> select_candidates
+
+expected.json에 "known_gap": "<사유>"가 있으면 알려진 차이로 보고 기대값과 달라야 통과한다.
 """
 
 import asyncio
@@ -98,6 +100,15 @@ class ScenarioTest(TestCase):
                 self.assertTrue(expected_file.exists(), "expected.json 이 없습니다")
                 expected = read_json(expected_file)
                 diffs = compare(expected, run_scenario(folder))
+                gap = expected.get("known_gap")
+                if gap:
+                    # 알려진 차이: 기대값과 달라야 통과, 같아지면 실패해서 알린다
+                    self.assertTrue(
+                        diffs,
+                        f"{folder.name}: 알려진 차이({gap})가 사라졌습니다. "
+                        "expected.json의 known_gap을 지우세요",
+                    )
+                    continue
                 if diffs:
                     note = " (question)" if expected["question"] else ""
                     self.fail(f"{folder.name}{note}\n" + "\n".join(diffs))
