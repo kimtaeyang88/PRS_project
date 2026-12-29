@@ -15,18 +15,20 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
 1. JsonStore
     - DriverRepository + AssignmentRepository + DriverJobRepository 구현
     - 읽기 : 가맹점 / 날짜 열로 거르고 행을 entity로 변환
-    - 오류 : 필수 파일 없음 FileNotFoundError, 시각 오프셋 없음 / 근무 구간 시작일이 work_date와 다름 / 값 오류 ValueError
+    - 오류 : 필수 파일 없음 FileNotFoundError (메시지에는 경로 없이 파일 이름만), 시각 오프셋 없음 / 근무 구간 시작일이 work_date와 다름 / 값 오류 ValueError
     - 검사 : 만들 때 모든 테이블의 company_id는 문자열, work_date는 YYYY-MM-DD 문자열이어야 하고
         근무표 / 배정의 기사는 같은 가맹점의 drivers.json 행에 있어야 함 (어기면 ValueError, 조용히 빠지는 행을 막음)
         같은 (company_id, work_date, driver_id)의 근무표 행, 같은 (company_id, work_date, reservation_id, leg)의 작업 행이
         두 번 이상이면 ValueError (선별 결과에 같은 작업·기사가 중복되는 것을 막음)
         메모리 쓰기(save_availability, save_all)도 같은 가맹점에 등록된 기사만 받음
+        같은 (company_id, id)의 기사 행이 두 번 이상이면 ValueError, 배정의 end가 start보다 늦지 않아도 ValueError (읽을 때와 save_all 모두)
     - 오류 메시지에는 파일 이름, 열 이름, 행 식별자(id / driver_id / reservation_id)만 담고 행의 다른 값(이름, 전화번호 등)은 담지 않음
 2. 내부 헬퍼
     - _read_table : 파일 1개를 행 목록으로 읽음
     - _where : 오류 메시지용 위치 문구 (파일 이름 + 행 식별자)
     - _need / _enum / _time / _windows : 열 값 꺼내기, enum 변환, 시각 변환, 근무 구간 변환
     - _check_tables / _check_driver_ids / _check_unique : 읽은 테이블의 열 형식 / 기사 존재 / 중복 행 검사
+    - _check_span / _check_assignment_span : 확정 구간의 종료가 시작보다 늦은지 검사 (읽은 배정 행 / 저장하는 배정)
     - _driver / _availability / _job / _assignment : 행 → entity
     - _driver_row / _availability_row / _assignment_row : entity → 행 (메모리 쓰기용)
 """
@@ -78,7 +80,7 @@ def _read_table(path: Path, required: bool) -> list[Row]:
     """
     if not path.exists():
         if required:
-            raise FileNotFoundError(f"필수 파일이 없습니다: {path}")
+            raise FileNotFoundError(f"필수 파일이 없습니다: {path.name}")
         return []
     try:
         rows = json.loads(path.read_text(encoding="utf-8"))
@@ -302,6 +304,8 @@ def _check_tables(
     - 모든 테이블 : company_id는 문자열
     - 근무표 / 작업 / 배정 : work_date는 YYYY-MM-DD 문자열
     - 근무표 / 배정 : driver_id는 같은 company_id의 drivers.json 행에 있어야 함
+    - 배정 : end는 start보다 늦어야 함 (start / end가 읽히는 행만 확인, 나머지는 읽을 때 오류)
+    - 기사 : (company_id, id)가 같은 행이 두 번이면 안 됨
     - 근무표 : (company_id, work_date, driver_id)가 같은 행이 두 번이면 안 됨
     - 작업 : (company_id, work_date, reservation_id, leg)가 같은 행이 두 번이면 안 됨
     """
@@ -330,25 +334,53 @@ def _check_tables(
             where = _where(table, row)
             driver_id = _need(row, "driver_id", where)
             _check_driver_ids(drivers, str(row["company_id"]), [driver_id], where)
+    for row in assignments:
+        _check_assignment_span(row)
+    _check_unique(DRIVERS_FILE, drivers, ("id",), dated=False)
     _check_unique(AVAILABILITY_FILE, availability, ("driver_id",))
     _check_unique(JOBS_FILE, jobs, ("reservation_id", "leg"))
 
 
-def _check_unique(table: str, rows: Sequence[Row], columns: Sequence[str]) -> None:
+def _check_span(start: datetime, end: datetime, where: str) -> None:
     """
-    (company_id, work_date, *columns)가 같은 행이 두 번 있으면 ValueError
+    확정 구간의 종료가 시작보다 늦은지 확인 (같거나 빠르면 ValueError, 메시지에는 위치만)
+    """
+    if end <= start:
+        raise ValueError(f"{where}: 종료 시각이 시작 시각보다 늦어야 합니다")
 
+
+def _check_assignment_span(row: Row) -> None:
+    """
+    배정 행의 start / end가 읽히면 종료가 시작보다 늦은지 확인
+    (열이 없거나 시각 형식이 틀린 행은 건너뜀 — 그 행은 읽을 때 해당 오류로 알림)
+    """
+    where = _where(ASSIGNMENTS_FILE, row)
+    try:
+        start = _time(row.get("start"), where, "start")
+        end = _time(row.get("end"), where, "end")
+    except ValueError:
+        return
+    _check_span(start, end, where)
+
+
+def _check_unique(
+    table: str, rows: Sequence[Row], columns: Sequence[str], dated: bool = True
+) -> None:
+    """
+    (company_id, [work_date,] *columns)가 같은 행이 두 번 있으면 ValueError
+
+    - dated가 False면 work_date는 키에 넣지 않음 (drivers.json에는 날짜 열이 없음)
     - 키 열 값이 없는 행은 건너뜀 (그 행은 읽을 때 필수 열 오류로 알림)
     - 메시지에는 파일 이름과 키 열 이름 / 값만 담음 (행의 다른 값은 담지 않음)
     """
+    names = ("company_id", *(("work_date",) if dated else ()), *columns)
     seen: set[tuple[str, ...]] = set()
     for row in rows:
-        values = [row.get(c) for c in ("company_id", "work_date", *columns)]
+        values = [row.get(c) for c in names]
         if any(not isinstance(v, str | int) or isinstance(v, bool) for v in values):
             continue
         key = tuple(str(v) for v in values)
         if key in seen:
-            names = ("company_id", "work_date", *columns)
             keys = ", ".join(f"{n}={v}" for n, v in zip(names, key, strict=True))
             raise ValueError(f"{_where(table, row)}: 같은 행이 두 번 있습니다 ({keys})")
         seen.add(key)
@@ -433,6 +465,13 @@ class JsonStore:
             [a.detail.driver_id for a in assignments],
             f"{ASSIGNMENTS_FILE} 저장",
         )
+        for a in assignments:
+            interval = a.detail.interval
+            _check_span(
+                interval.start,
+                interval.end,
+                f"{ASSIGNMENTS_FILE} 저장 행 id={a.assignment_id}",
+            )
         batch = {a.assignment_id: a for a in assignments}
         merged = {
             a.assignment_id: a for a in await self.list_by_date(company_id, work_date)

@@ -394,6 +394,18 @@ class ErrorTest(JsonStoreTestCase):
                     JsonStore(self.dir)
                 (self.dir / name).write_text(backup, encoding="utf-8")
 
+    def test_필수_파일_없음_메시지에는_파일_이름만_담고_경로는_담지_않는다(self):
+        for name in REQUIRED_FILES:
+            with self.subTest(name=name):
+                backup = (self.dir / name).read_text(encoding="utf-8")
+                (self.dir / name).unlink()
+                with self.assertRaises(FileNotFoundError) as caught:
+                    JsonStore(self.dir)
+                message = str(caught.exception)
+                self.assertEqual(message, f"필수 파일이 없습니다: {name}")
+                self.assertNotIn(str(self.dir), message)
+                (self.dir / name).write_text(backup, encoding="utf-8")
+
     def test_오프셋_없는_작업_시각은_거부한다(self):
         self.write(
             "driver_jobs.json", [{**JOBS[0], "scheduled_at": "2027-01-05T09:00:00"}]
@@ -591,6 +603,69 @@ class ValidationTest(JsonStoreTestCase):
         with self.assertRaisesRegex(ValueError, "drivers.json.*id"):
             JsonStore(self.dir)
 
+    def test_배정_구간의_종료가_시작보다_늦지_않으면_거부한다(self):
+        # A1은 07:00~08:00. 종료를 시작과 같게(07:00), 시작보다 빠르게(06:59) 바꾸면 거부
+        for end in ("2027-01-05T07:00:00+09:00", "2027-01-05T06:59:00+09:00"):
+            with self.subTest(end=end):
+                self.write("assignments.json", [{**ASSIGNMENTS[0], "end": end}])
+                with self.assertRaises(ValueError) as caught:
+                    JsonStore(self.dir)
+                self.assertEqual(
+                    str(caught.exception),
+                    "assignments.json 행 id=A1: 종료 시각이 시작 시각보다 늦어야 합니다",
+                )
+
+    def test_시각_표기가_다른_배정도_순간으로_비교해_거부한다(self):
+        # 시작 07:00+09:00은 전날 22:00Z, 종료 2027-01-04T22:00:00+00:00과 같은 순간
+        end = "2027-01-04T22:00:00+00:00"
+        self.write("assignments.json", [{**ASSIGNMENTS[0], "end": end}])
+        with self.assertRaisesRegex(ValueError, "종료 시각"):
+            JsonStore(self.dir)
+
+    def test_배정_구간의_종료가_1초라도_늦으면_통과한다(self):
+        end = "2027-01-05T07:00:01+09:00"
+        self.write("assignments.json", [{**ASSIGNMENTS[0], "end": end}])
+        self.assertIsNotNone(JsonStore(self.dir))
+
+    def test_시작_종료가_읽히지_않는_배정은_구간_검사_대신_읽을_때_오류가_난다(self):
+        row = {k: v for k, v in ASSIGNMENTS[0].items() if k != "end"}
+        self.write("assignments.json", [row])
+        store = JsonStore(self.dir)
+        with self.assertRaisesRegex(ValueError, "필수 열이 없습니다: end"):
+            run(store.list_by_date("CO1", DAY))
+
+    def test_같은_가맹점의_같은_기사_id가_두_번_있으면_거부한다(self):
+        for rows in (
+            [*DRIVERS, {**DRIVERS[0], "name": "다른이름"}],
+            [*DRIVERS, {**DRIVERS[0], "id": 1}, {**DRIVERS[0], "id": "1"}],  # 1과 "1"
+        ):
+            with self.subTest(rows=len(rows)):
+                self.write("drivers.json", rows)
+                with self.assertRaises(ValueError) as caught:
+                    JsonStore(self.dir)
+                message = str(caught.exception)
+                self.assertIn("drivers.json", message)
+                self.assertIn("같은 행이 두 번", message)
+                self.assertIn("company_id=CO1", message)
+                for secret in ("010-1", "기사1", "다른이름"):
+                    self.assertNotIn(secret, message)
+
+    def test_기사_id_중복_메시지는_가맹점과_id만_알린다(self):
+        self.write("drivers.json", [*DRIVERS, DRIVERS[1]])
+        with self.assertRaises(ValueError) as caught:
+            JsonStore(self.dir)
+        self.assertEqual(
+            str(caught.exception),
+            "drivers.json 행 id=D2: 같은 행이 두 번 있습니다 (company_id=CO1, id=D2)",
+        )
+
+    def test_다른_가맹점이면_같은_기사_id도_통과한다(self):
+        self.write("drivers.json", [*DRIVERS, {**DRIVERS[0], "company_id": "CO2"}])
+        store = JsonStore(self.dir)
+        self.assertEqual(
+            [d.driver_id for d in run(store.list_drivers("CO2"))], ["D9", "D1"]
+        )
+
     def test_올바른_데이터는_통과한다(self):
         store = JsonStore(self.dir)
         self.assertEqual(len(run(store.list_availability("CO1", DAY))), 2)
@@ -636,6 +711,31 @@ class ValidationTest(JsonStoreTestCase):
                             ],
                         )
                     )
+                ids = [a.assignment_id for a in run(store.list_by_date("CO1", DAY))]
+                self.assertEqual(ids, ["A1"])
+
+    def test_배정_저장은_종료가_시작보다_늦지_않으면_거부하고_아무것도_저장하지_않는다(
+        self,
+    ):
+        store = JsonStore(self.dir)
+        for start, end in ((at(9), at(9)), (at(10), at(9))):
+            with self.subTest(start=start, end=end):
+                bad = Assignment(
+                    "A4",
+                    ConfirmedAssignment(
+                        "D1",
+                        Terminal.T1,
+                        BusyInterval(JobKey("R2", Leg.INTAKE), start, end),
+                    ),
+                    "M1",
+                    AssignmentStatus.PENDING,
+                )
+                with self.assertRaises(ValueError) as caught:
+                    run(store.save_all("CO1", DAY, [assignment("A3", "R1"), bad]))
+                self.assertEqual(
+                    str(caught.exception),
+                    "assignments.json 저장 행 id=A4: 종료 시각이 시작 시각보다 늦어야 합니다",
+                )
                 ids = [a.assignment_id for a in run(store.list_by_date("CO1", DAY))]
                 self.assertEqual(ids, ["A1"])
 
