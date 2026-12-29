@@ -185,9 +185,9 @@ async def run_selection(
 
     - 입력 오류(요청, 저장소, 입력 값)는 예외가 아니라 errors로 돌려주며 이때는 선별하지 않음
     - 저장소가 ValueError / FileNotFoundError를 내면 STORE_ERROR (그 밖의 예외는 그대로 나감)
-    - target_job_keys가 있으면 그 작업만 선별(재선별)
-      확정 일정은 간격 판정에 쓰되, 대상 작업 자신의 활성 배정은 뺌 (지금 맡은 기사도 후보에 남기기 위해)
-      대상이 아닌 다른 작업의 확정 일정은 그대로 씀
+    - target_job_keys가 있으면 그 작업만 선별(재선별), None이면 그날 작업 전부
+    - 확정 일정은 간격 판정에 쓰되, 선별하는 작업 자신의 활성 배정은 뺌 (지금 맡은 기사도 후보에 남기기 위해)
+      전체 선별이든 재선별이든 같고, 선별하지 않는 다른 작업의 확정 일정은 그대로 씀
     - 제외 기사는 기사 명단에도 근무표에도 없는 id만 UNKNOWN_EXCLUDED_DRIVER
     - rules를 주지 않으면 기본 기준값(PlanningRules())
     """
@@ -215,13 +215,14 @@ async def run_selection(
     targets = request.target_job_keys
     if targets is None:
         day_jobs = inputs.jobs
-        confirmed = inputs.confirmed
     else:
         day_jobs = tuple(job for job in inputs.jobs if job.key in targets)
-        # 재선별: 대상 작업 자신의 활성 배정은 간격 판정에서 뺌
-        confirmed = tuple(
-            c for c in inputs.confirmed if c.interval.job_key not in targets
-        )
+    # 선별하는 작업 자신의 활성 배정은 간격 판정에서 뺌 (전체 선별도 마찬가지)
+    # 지금 맡은 기사도 그 작업의 후보에 남기기 위해서이며, 다른 작업의 확정 일정은 그대로 씀
+    selecting = {job.key for job in day_jobs}
+    confirmed = tuple(
+        c for c in inputs.confirmed if c.interval.job_key not in selecting
+    )
     result = select_candidates(
         day_jobs,
         inputs.availability,
