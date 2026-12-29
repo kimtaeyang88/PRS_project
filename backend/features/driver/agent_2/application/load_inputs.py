@@ -9,11 +9,13 @@
     - 저장소 3곳에서 가맹점 / 날짜의 입력을 읽어 SelectionInputs로 만듦
 3. _absent_if_no_windows
     - 출근 가능인데 근무 구간이 없는 근무표는 결근으로 바꿈
+4. _active_confirmed
+    - 근무일 전날 / 당일 / 다음날 배정에서 해제되지 않은 확정 일정을 모음
 """
 
 from collections.abc import Collection
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 
 from features.driver.agent_2.domain.entities import (
     Agent2Availability,
@@ -46,6 +48,30 @@ def _absent_if_no_windows(row: DriverAvailability) -> DriverAvailability:
     return row
 
 
+async def _active_confirmed(
+    assignments: AssignmentRepository, company_id: str, work_date: date
+) -> tuple[ConfirmedAssignment, ...]:
+    """
+    근무일 전날 / 당일 / 다음날에 저장된 배정 중 해제되지 않은 것의 확정 일정
+
+    일정이 자정을 넘을 수 있어서 배정이 저장된 날짜(work_date 기준)와 실제 점유 시각의 날짜가 다를 수 있음
+    예) 전날 근무일의 23:40~00:30 배정이 있는 기사는 당일 00:20 약속(출발 23:55) 작업에 갈 수 없음
+    그래서 3일치를 읽고 같은 배정(assignment_id)은 한 번만 넣음
+    """
+    seen: set[str] = set()
+    confirmed = []
+    for day in (
+        work_date - timedelta(days=1),
+        work_date,
+        work_date + timedelta(days=1),
+    ):
+        for saved in await assignments.list_by_date(company_id, day):
+            if saved.is_active and saved.assignment_id not in seen:
+                seen.add(saved.assignment_id)
+                confirmed.append(saved.detail)
+    return tuple(confirmed)
+
+
 async def load_selection_inputs(
     drivers: DriverRepository,
     assignments: AssignmentRepository,
@@ -59,15 +85,15 @@ async def load_selection_inputs(
 
     - 근무표는 저장소 값 그대로 (행이 없는 기사는 목록에 없으므로 후보가 되지 않음)
     - 단, 출근 가능인데 근무 구간이 없는 근무표(Agent2Availability)는 결근으로 바꿔 넘김
-    - 확정 일정은 해제된 배정을 뺀 대기 / 완료 배정만
+    - 확정 일정은 해제된 배정을 뺀 대기 / 완료 배정만 (자정을 넘는 일정 때문에 전날 / 다음날 배정도 포함)
     """
     day_jobs = await jobs.list_jobs(company_id, work_date)
     availability = await drivers.list_availability(company_id, work_date)
-    saved = await assignments.list_by_date(company_id, work_date)
+    confirmed = await _active_confirmed(assignments, company_id, work_date)
 
     return SelectionInputs(
         jobs=tuple(day_jobs),
         availability=tuple(_absent_if_no_windows(a) for a in availability),
-        confirmed=tuple(a.detail for a in saved if a.is_active),
+        confirmed=confirmed,
         excluded_driver_ids=frozenset(excluded),
     )
