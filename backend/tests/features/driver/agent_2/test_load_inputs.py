@@ -14,11 +14,13 @@ from features.driver.agent_2.domain.entities import (
     BusyInterval,
     ConfirmedAssignment,
     Driver,
+    DriverAvailability,
     DriverJob,
     JobKey,
     Leg,
     PlanningRules,
     Terminal,
+    WorkWindow,
 )
 from features.driver.domain.service.selection import select_candidates
 
@@ -85,6 +87,7 @@ def assignment(assignment_id, driver_id, status):
     )
 
 
+WINDOW = WorkWindow(at(5), at(19))
 JOB = DriverJob("R1", Leg.INTAKE, Terminal.T1, at(10))
 
 
@@ -97,8 +100,8 @@ def load(drivers, assignments, jobs, excluded=()):
 class LoadSelectionInputsTest(TestCase):
     def setUp(self):
         self.availability = [
-            Agent2Availability("D1", True),
-            Agent2Availability("D2", True),
+            Agent2Availability("D1", True, work_windows=(WINDOW,)),
+            Agent2Availability("D2", True, work_windows=(WINDOW,)),
         ]
         self.drivers = FakeDrivers([Driver("D1", "기사1")], self.availability)
         self.jobs = FakeJobs([JOB])
@@ -133,7 +136,7 @@ class LoadSelectionInputsTest(TestCase):
         # 기사 명단에는 D1·D3가 있지만 근무표 행이 있는 기사는 D1뿐
         drivers = FakeDrivers(
             [Driver("D1", "기사1"), Driver("D3", "기사3")],
-            [Agent2Availability("D1", True)],
+            [Agent2Availability("D1", True, work_windows=(WINDOW,))],
         )
         inputs = load(drivers, FakeAssignments([]), self.jobs)
 
@@ -143,6 +146,37 @@ class LoadSelectionInputsTest(TestCase):
         )
         self.assertEqual(result.candidates[0].driver_ids, ("D1",))
         self.assertEqual(result.available_count, 1)
+
+    def test_근무_구간이_없는_출근_기사는_결근으로_바꾼다(self):
+        rows = [
+            Agent2Availability("D1", True),
+            Agent2Availability("D2", True, work_windows=(WINDOW,)),
+        ]
+        inputs = load(FakeDrivers([], rows), FakeAssignments([]), self.jobs)
+
+        self.assertEqual(
+            inputs.availability,
+            (
+                Agent2Availability("D1", False),
+                Agent2Availability("D2", True, work_windows=(WINDOW,)),
+            ),
+        )
+        result = select_candidates(
+            inputs.jobs, inputs.availability, PlanningRules(), inputs.confirmed
+        )
+        self.assertEqual(result.candidates[0].driver_ids, ("D2",))
+        self.assertEqual(result.available_count, 1)
+
+    def test_근무_구간이_없어도_원래_결근이면_그대로다(self):
+        rows = [Agent2Availability("D1", False)]
+        inputs = load(FakeDrivers([], rows), FakeAssignments([]), self.jobs)
+        self.assertEqual(inputs.availability, tuple(rows))
+
+    def test_근무_구간_개념이_없는_근무표는_그대로_넘긴다(self):
+        rows = [DriverAvailability("D1", True)]
+        inputs = load(FakeDrivers([], rows), FakeAssignments([]), self.jobs)
+        self.assertEqual(inputs.availability, tuple(rows))
+        self.assertTrue(inputs.availability[0].available)
 
     def test_선별에_그대로_넘길_수_있다(self):
         saved = [
