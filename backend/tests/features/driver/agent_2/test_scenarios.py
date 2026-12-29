@@ -2,7 +2,9 @@
 
 경로: JsonStore + input.json -> load_selection_inputs -> select_candidates
 
-expected.json에 "known_gap": "<사유>"가 있으면 알려진 차이로 보고 기대값과 달라야 통과한다.
+expected.json에 "known_gap": {"reason": "<사유>", "keys": [...]}가 있으면 알려진 차이로 본다.
+비교 항목은 작업 키별 후보("R01:INTAKE" 등), "unassignable", "available_count", "jobs"(작업 목록의 중복·누락)다.
+keys에 있는 항목은 기대값과 달라야 하고(같아지면 실패), keys에 없는 항목은 기대값과 같아야 한다.
 """
 
 import asyncio
@@ -25,16 +27,19 @@ def key_text(key) -> str:
     return f"{key.reservation_id}:{key.leg}"
 
 
-def compare(expected: dict, result) -> list[str]:
-    """기대와 실제의 차이를 작업별 문장으로 모아 돌려준다 (같으면 빈 목록)."""
-    diffs = []
+def compare(expected: dict, result) -> dict[str, str]:
+    """기대와 실제의 차이를 비교 항목별 문장으로 모아 돌려준다 (같으면 빈 사전).
+
+    항목 이름: 작업 키("R01:INTAKE"), "jobs"(작업 목록), "unassignable", "available_count"
+    """
+    diffs = {}
     actual = [(key_text(c.job_key), list(c.driver_ids)) for c in result.candidates]
     wanted = list(expected["candidates"].items())
 
     actual_keys = [k for k, _ in actual]
     wanted_keys = [k for k, _ in wanted]
     if actual_keys != wanted_keys:
-        diffs.append(f"작업 목록: 기대 {wanted_keys} / 실제 {actual_keys}")
+        diffs["jobs"] = f"작업 목록: 기대 {wanted_keys} / 실제 {actual_keys}"
 
     actual_by_key = {}
     for key, ids in actual:
@@ -42,19 +47,37 @@ def compare(expected: dict, result) -> list[str]:
     for key, ids in wanted:
         got = actual_by_key.get(key)
         if got != ids:
-            diffs.append(f"{key} 후보: 기대 {ids} / 실제 {got}")
+            diffs[key] = f"{key} 후보: 기대 {ids} / 실제 {got}"
 
     unassignable = [key_text(k) for k in result.unassignable_keys]
     if unassignable != expected["unassignable"]:
-        diffs.append(
+        diffs["unassignable"] = (
             f"불가 작업: 기대 {expected['unassignable']} / 실제 {unassignable}"
         )
 
     if result.available_count != expected["available_count"]:
-        diffs.append(
+        diffs["available_count"] = (
             f"출근 기사 수: 기대 {expected['available_count']} / 실제 {result.available_count}"
         )
     return diffs
+
+
+def check_known_gap(name: str, gap: dict, expected: dict, diffs: dict[str, str]):
+    """알려진 차이: keys 항목은 달라야 하고, 나머지 항목은 같아야 한다. 어긋난 내용을 문장으로 돌려준다."""
+    keys = set(gap["keys"])
+    names = {"jobs", "unassignable", "available_count", *expected["candidates"]}
+    problems = [f"알 수 없는 비교 항목: {k}" for k in sorted(keys - names)]
+    problems += [
+        f"{name}: 알려진 차이({gap['reason']})의 항목 {k}가 사라졌습니다. "
+        "expected.json의 known_gap.keys에서 지우세요"
+        for k in sorted(keys & names - set(diffs))
+    ]
+    problems += [
+        f"{name}: 알려진 차이(keys)에 없는 항목이 달라졌습니다 — {diffs[k]}"
+        for k in diffs
+        if k not in keys
+    ]
+    return problems
 
 
 def read_json(path: Path):
@@ -102,13 +125,10 @@ class ScenarioTest(TestCase):
                 diffs = compare(expected, run_scenario(folder))
                 gap = expected.get("known_gap")
                 if gap:
-                    # 알려진 차이: 기대값과 달라야 통과, 같아지면 실패해서 알린다
-                    self.assertTrue(
-                        diffs,
-                        f"{folder.name}: 알려진 차이({gap})가 사라졌습니다. "
-                        "expected.json의 known_gap을 지우세요",
-                    )
+                    problems = check_known_gap(folder.name, gap, expected, diffs)
+                    if problems:
+                        self.fail("\n".join(problems))
                     continue
                 if diffs:
                     note = " (question)" if expected["question"] else ""
-                    self.fail(f"{folder.name}{note}\n" + "\n".join(diffs))
+                    self.fail(f"{folder.name}{note}\n" + "\n".join(diffs.values()))
