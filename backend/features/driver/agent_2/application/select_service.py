@@ -1,0 +1,210 @@
+"""
+<가능 기사 선별 실행>
+
+요청(식별자)을 검증하고 저장소에서 입력을 다시 조회해 가능 기사를 선별
+입력 오류는 예외 대신 넘김 데이터의 errors로 돌려주며, 오류가 하나라도 있으면 선별하지 않음
+
+1. run_selection
+    - 요청 검증 → 저장소 조회 → 입력 검증 → (재선별 대상만) 선별 → 넘김 데이터
+2. 내부 헬퍼
+    - _check_request : 요청 형식 확인
+    - _check_inputs : 조회한 입력을 포트 계약만 믿지 않고 다시 확인
+    - _failed : 오류만 채운 넘김 데이터
+    - _key_text : 작업 키를 "R01:INTAKE" 형태 문자열로
+"""
+
+from collections import Counter
+from datetime import date, datetime
+
+from features.driver.agent_2.application.load_inputs import (
+    SelectionInputs,
+    load_selection_inputs,
+)
+from features.driver.agent_2.domain.entities import JobKey, PlanningRules
+from features.driver.agent_2.domain.handoff import (
+    Agent2Handoff,
+    Agent2Request,
+    InputIssue,
+    IssueCode,
+)
+from features.driver.agent_2.domain.ports import DriverJobRepository
+from features.driver.domain.ports import AssignmentRepository, DriverRepository
+from features.driver.domain.service.selection import select_candidates
+
+
+def _key_text(key: JobKey) -> str:
+    return f"{key.reservation_id}:{key.leg}"
+
+
+def _failed(request: Agent2Request, errors: list[InputIssue]) -> Agent2Handoff:
+    """
+    선별하지 않고 오류만 채워 돌려줌 (candidates 등은 빈 값)
+    """
+    return Agent2Handoff(request.company_id, request.work_date, errors=tuple(errors))
+
+
+def _invalid(ref: str, message: str) -> InputIssue:
+    return InputIssue(IssueCode.INVALID_REQUEST, message, ref)
+
+
+def _check_request(request: Agent2Request) -> list[InputIssue]:
+    """
+    요청 형식 확인 (값 자체는 메시지에 넣지 않고 항목 이름만 적음)
+    """
+    issues = []
+    company_id = request.company_id
+    if not isinstance(company_id, str) or not company_id.strip():
+        issues.append(
+            _invalid("company_id", "가맹점 식별자는 빈 값이 아닌 문자열이어야 합니다.")
+        )
+
+    work_date = request.work_date
+    # datetime은 date의 하위 클래스라서 따로 걸러냄
+    if not isinstance(work_date, date) or isinstance(work_date, datetime):
+        issues.append(_invalid("work_date", "근무일은 날짜(date)여야 합니다."))
+
+    excluded = request.excluded_driver_ids
+    if not isinstance(excluded, frozenset | set) or not all(
+        isinstance(d, str) and d for d in excluded
+    ):
+        issues.append(
+            _invalid(
+                "excluded_driver_ids",
+                "제외 기사는 빈 값이 아닌 문자열 집합이어야 합니다.",
+            )
+        )
+
+    targets = request.target_job_keys
+    if targets is not None and (
+        not isinstance(targets, frozenset | set)
+        or not targets
+        or not all(isinstance(k, JobKey) for k in targets)
+    ):
+        issues.append(
+            _invalid(
+                "target_job_keys",
+                "재선별 대상은 비어 있지 않은 작업 키 집합이거나 None(전부)이어야 합니다.",
+            )
+        )
+    return issues
+
+
+def _is_naive(value: datetime) -> bool:
+    return value.tzinfo is None or value.utcoffset() is None
+
+
+def _check_inputs(request: Agent2Request, inputs: SelectionInputs) -> list[InputIssue]:
+    """
+    조회한 입력 확인 (저장소 구현과 무관하게 서비스에서 다시 검사)
+    """
+    issues = []
+
+    for job in inputs.jobs:
+        if _is_naive(job.scheduled_at):
+            issues.append(
+                InputIssue(
+                    IssueCode.NAIVE_TIME,
+                    f"작업 {_key_text(job.key)}의 약속 시각에 시간대가 없습니다.",
+                    _key_text(job.key),
+                )
+            )
+    for c in inputs.confirmed:
+        if _is_naive(c.interval.start) or _is_naive(c.interval.end):
+            issues.append(
+                InputIssue(
+                    IssueCode.NAIVE_TIME,
+                    f"기사 {c.driver_id}의 확정 일정 {_key_text(c.interval.job_key)}에 "
+                    "시간대가 없는 시각이 있습니다.",
+                    _key_text(c.interval.job_key),
+                )
+            )
+
+    counts = Counter(job.key for job in inputs.jobs)
+    for key, count in counts.items():
+        if count > 1:
+            issues.append(
+                InputIssue(
+                    IssueCode.DUPLICATE_JOB,
+                    f"작업 {_key_text(key)}가 {count}번 있습니다.",
+                    _key_text(key),
+                )
+            )
+
+    for key in sorted((request.target_job_keys or frozenset()) - set(counts)):
+        issues.append(
+            InputIssue(
+                IssueCode.UNKNOWN_TARGET_JOB,
+                f"재선별 대상 {_key_text(key)}가 {request.work_date} 작업에 없습니다.",
+                _key_text(key),
+            )
+        )
+
+    in_table = {a.driver_id for a in inputs.availability}
+    for driver_id in sorted(request.excluded_driver_ids - in_table):
+        issues.append(
+            InputIssue(
+                IssueCode.UNKNOWN_EXCLUDED_DRIVER,
+                f"제외 기사 {driver_id}가 {request.work_date} 근무표에 없습니다.",
+                driver_id,
+            )
+        )
+    return issues
+
+
+async def run_selection(
+    request: Agent2Request,
+    drivers: DriverRepository,
+    assignments: AssignmentRepository,
+    jobs: DriverJobRepository,
+    rules: PlanningRules | None = None,
+) -> Agent2Handoff:
+    """
+    가능 기사 선별을 실행해 agent 3에 넘길 데이터를 만듦
+
+    - 입력 오류(요청, 저장소, 입력 값)는 예외가 아니라 errors로 돌려주며 이때는 선별하지 않음
+    - 저장소가 ValueError / FileNotFoundError를 내면 STORE_ERROR (그 밖의 예외는 그대로 나감)
+    - target_job_keys가 있으면 그 작업만 선별하고, 확정 일정은 전부 간격 판정에 씀
+    - rules를 주지 않으면 기본 기준값(PlanningRules())
+    """
+    request_errors = _check_request(request)
+    if request_errors:
+        return _failed(request, request_errors)
+
+    try:
+        inputs = await load_selection_inputs(
+            drivers,
+            assignments,
+            jobs,
+            request.company_id,
+            request.work_date,
+            request.excluded_driver_ids,
+        )
+    except (ValueError, FileNotFoundError) as error:
+        return _failed(request, [InputIssue(IssueCode.STORE_ERROR, str(error))])
+
+    input_errors = _check_inputs(request, inputs)
+    if input_errors:
+        return _failed(request, input_errors)
+
+    targets = request.target_job_keys
+    day_jobs = (
+        inputs.jobs
+        if targets is None
+        else tuple(job for job in inputs.jobs if job.key in targets)
+    )
+    result = select_candidates(
+        day_jobs,
+        inputs.availability,
+        rules or PlanningRules(),
+        inputs.confirmed,
+        inputs.excluded_driver_ids,
+    )
+    return Agent2Handoff(
+        company_id=request.company_id,
+        work_date=request.work_date,
+        candidates=result.candidates,
+        available_count=result.available_count,
+        unassignable_keys=result.unassignable_keys,
+        availability=inputs.availability,
+        excluded_driver_ids=inputs.excluded_driver_ids,
+    )
