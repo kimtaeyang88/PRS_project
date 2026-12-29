@@ -8,6 +8,8 @@
     - 근무 구간 하나 (시간대가 붙은 시작 / 종료 시각, 자정을 넘을 수 있음)
 2. Agent2Availability
     - 기사 한 명의 하루 근무표 (근무 구간 목록 포함)
+      근무 구간이 없을 때: 가능 기사 선별 서비스(load_selection_inputs)는 출근 가능이어도 결근으로 바꾸고,
+      공통 select_candidates에 직접 넘기면 shift로 판정 (구간이 있으면 구간만 보고 shift는 보지 않음)
 3. merge_windows
     - 겹치거나 맞닿은 근무 구간을 합쳐 시작 순으로 정렬
 4. validate_work_date
@@ -47,7 +49,9 @@ class Agent2Availability(DriverAvailability):
     기사 한 명의 하루 근무표 (공통 출근 정보 + 근무 구간)
     """
 
-    work_windows: tuple[WorkWindow, ...] = ()  # 근무 구간 (없으면 근무 시간 미정)
+    work_windows: tuple[
+        WorkWindow, ...
+    ] = ()  # 근무 구간 (없으면 서비스는 결근으로 봄, 공통 선별에 직접 넘기면 shift로 판정)
 
 
 def merge_windows(windows: Iterable[WorkWindow]) -> tuple[WorkWindow, ...]:

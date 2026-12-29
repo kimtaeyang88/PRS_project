@@ -75,6 +75,10 @@ class Agent2Handoff:
 
     - errors가 비어 있을 때만 선별한 결과 (오류가 있으면 candidates 등은 빈 값)
     - availability는 조회 후 결근 처리까지 끝난 근무표 (근무 구간 포함)
+    - availability의 shift는 참고용: 근무 구간이 있는 기사의 가능 여부는 구간으로만 판정했으므로
+      shift와 근무 구간이 다를 수 있음 (예: shift는 오전인데 구간은 오후)
+      agent 3의 공통 배정 코드는 shift만 보므로 이 차이가 배정 추천 결과에 나타날 수 있음 (알려진 차이,
+      tests/features/driver/agent_2/test_common_recompute_gap.py에서 xfail로 표시)
     """
 
     company_id: str  # 가맹점 식별자

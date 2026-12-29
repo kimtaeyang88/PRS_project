@@ -28,6 +28,8 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
 2. 내부 헬퍼
     - _read_table : 파일 1개를 행 목록으로 읽음
     - _where : 오류 메시지용 위치 문구 (파일 이름 + 행 식별자)
+    - _of : 가맹점(과 날짜)이 맞는 행만 순서대로 고름
+    - _is_iso_date : YYYY-MM-DD 형식의 실제 날짜 문자열인지 확인
     - _need / _enum / _time / _windows : 열 값 꺼내기, enum 변환, 시각 변환, 근무 구간 변환
     - _check_tables / _check_driver_ids / _check_unique : 읽은 테이블의 열 형식 / 기사 존재 / 중복 행 검사
     - _check_savable : 저장하려는 근무표를 다시 읽을 수 있는지 검사 (근무 구간 시작일, 구간 없는 출근 가능 일반 근무표)

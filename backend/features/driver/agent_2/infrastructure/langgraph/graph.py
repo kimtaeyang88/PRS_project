@@ -19,6 +19,7 @@ from collections.abc import Awaitable, Callable
 from datetime import date
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
 from features.driver.agent_2.application.select_service import run_selection
 from features.driver.agent_2.domain.entities import PlanningRules
@@ -80,10 +81,11 @@ def build_agent2_graph(
     assignments: AssignmentRepository,
     jobs: DriverJobRepository,
     rules: PlanningRules | None = None,
-):
+) -> CompiledStateGraph[Agent2GraphState, None, Agent2GraphState, Agent2GraphState]:
     """
     agent 2 노드 하나짜리 그래프(START → agent2 → END)를 compile해서 돌려줌
 
+    - 돌려주는 값은 compile된 그래프(CompiledStateGraph, 상태 Agent2GraphState)
     사용: await graph.ainvoke({"agent2_request": Agent2Request(...)}) → 결과 상태의 "agent2_handoff"
     """
     graph = StateGraph(Agent2GraphState)

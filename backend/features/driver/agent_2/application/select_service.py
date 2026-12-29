@@ -7,9 +7,11 @@
 1. run_selection
     - 요청 검증 → 저장소 조회 → 입력 검증 → (재선별 대상만) 선별 → 넘김 데이터
 2. 내부 헬퍼
-    - _check_request : 요청 형식 확인
+    - _check_request : 요청 형식 확인 (company_id는 앞뒤 공백 없는 빈 값이 아닌 문자열)
+    - _invalid : 요청 형식 오류(INVALID_REQUEST) 1건
+    - _is_naive : 시각에 시간대가 없는지 확인
     - _roster_ids : 제외 기사 중 근무표에 없는 기사가 있을 때만 기사 명단 id를 조회
-    - _check_inputs : 조회한 입력을 포트 계약만 믿지 않고 다시 확인
+    - _check_inputs : 조회한 입력을 포트 계약만 믿지 않고 다시 확인 (시간대, 작업·근무표 중복, 재선별 대상, 제외 기사)
     - _failed : 오류만 채운 넘김 데이터
     - _key_text : 작업 키를 "R01:INTAKE" 형태 문자열로
 """
@@ -203,6 +205,7 @@ async def run_selection(
 
     - 입력 오류(요청, 저장소, 입력 값)는 예외가 아니라 errors로 돌려주며 이때는 선별하지 않음
     - 저장소가 ValueError / FileNotFoundError를 내면 STORE_ERROR (그 밖의 예외는 그대로 나감)
+      메시지는 저장소 예외 문자열 그대로라서 저장소 구현은 메시지에 식별자만 담아야 함 (domain/ports.py 계약)
     - target_job_keys가 있으면 그 작업만 선별(재선별), None이면 그날 작업 전부
     - 확정 일정은 간격 판정에 쓰되, 선별하는 작업 자신의 활성 배정은 뺌 (지금 맡은 기사도 후보에 남기기 위해)
       전체 선별이든 재선별이든 같고, 선별하지 않는 다른 작업의 확정 일정은 그대로 씀
