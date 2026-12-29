@@ -1,7 +1,7 @@
 import asyncio
 import json
 import tempfile
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import TestCase
 
@@ -681,8 +681,12 @@ class ValidationTest(JsonStoreTestCase):
                             "CO1",
                             DAY,
                             [
-                                DriverAvailability("D1", True),
-                                DriverAvailability(driver_id, True),
+                                Agent2Availability(
+                                    "D1", True, work_windows=(win(5, 19),)
+                                ),
+                                Agent2Availability(
+                                    driver_id, True, work_windows=(win(5, 19),)
+                                ),
                             ],
                         )
                     )
@@ -691,7 +695,13 @@ class ValidationTest(JsonStoreTestCase):
     def test_근무표_저장은_새로_등록한_기사를_받는다(self):
         store = JsonStore(self.dir)
         run(store.add_drivers("CO1", [Driver("D5", "기사5")]))
-        run(store.save_availability("CO1", DAY, [DriverAvailability("D5", True)]))
+        run(
+            store.save_availability(
+                "CO1",
+                DAY,
+                [Agent2Availability("D5", True, work_windows=(win(9, 18),))],
+            )
+        )
         self.assertEqual(
             [r.driver_id for r in run(store.list_availability("CO1", DAY))], ["D5"]
         )
@@ -860,6 +870,124 @@ class MemoryWriteTest(JsonStoreTestCase):
             [d.driver_id for d in run(store.list_drivers("CO2"))], ["D9", "D1"]
         )
         self.assertEqual(run(store.list_drivers("CO1"))[0].name, "기사1")
+
+    def test_근무표_저장은_출근_가능한_일반_근무표를_근무_구간_없이는_거부한다(self):
+        # 일반 DriverAvailability는 근무 구간이 없어 저장하면 다시 읽을 때 결근이 됨 → 거부하고 아무것도 바꾸지 않음
+        store = JsonStore(self.dir)
+        before = run(store.list_availability("CO1", DAY))
+        with self.assertRaises(ValueError) as caught:
+            run(
+                store.save_availability(
+                    "CO1",
+                    DAY,
+                    [
+                        Agent2Availability("D2", True, work_windows=(win(9, 18),)),
+                        DriverAvailability("D1", True, Shift.MORNING),
+                    ],
+                )
+            )
+        self.assertEqual(
+            str(caught.exception),
+            "driver_availability.json 저장 행 driver_id=D1: "
+            "출근 가능한 근무표에는 근무 구간(work_windows)이 필요합니다",
+        )
+        self.assertEqual(run(store.list_availability("CO1", DAY)), before)
+
+    def test_근무표_저장은_결근인_일반_근무표와_구간이_빈_Agent2_근무표는_저장한다(
+        self,
+    ):
+        store = JsonStore(self.dir)
+        run(
+            store.save_availability(
+                "CO1",
+                DAY,
+                [
+                    DriverAvailability("D1", False, Shift.AFTERNOON),
+                    Agent2Availability("D2", True),
+                ],
+            )
+        )
+        self.assertEqual(
+            run(store.list_availability("CO1", DAY)),
+            [
+                Agent2Availability("D1", False, Shift.AFTERNOON, ()),
+                Agent2Availability("D2", True, Shift.ALL_DAY, ()),
+            ],
+        )
+
+    def test_근무표_저장은_구간_시작일이_근무일과_다르면_거부하고_아무것도_바꾸지_않는다(
+        self,
+    ):
+        store = JsonStore(self.dir)
+        before = run(store.list_availability("CO1", DAY))
+        # 시작 2027-01-04 23:59:59 KST는 전날, 시작 2027-01-06 00:00 KST는 다음날의 근무
+        for start in (
+            datetime(2027, 1, 4, 23, 59, 59, tzinfo=KST),
+            datetime(2027, 1, 6, 0, 0, tzinfo=KST),
+            win(9, 18, OTHER_DAY).start,
+        ):
+            with self.subTest(start=start):
+                window = WorkWindow(start, start + timedelta(hours=1))
+                with self.assertRaisesRegex(ValueError, "근무 구간 시작일"):
+                    run(
+                        store.save_availability(
+                            "CO1",
+                            DAY,
+                            [Agent2Availability("D1", True, work_windows=(window,))],
+                        )
+                    )
+                self.assertEqual(run(store.list_availability("CO1", DAY)), before)
+
+    def test_근무표_저장은_구간_시작일이_근무일의_한국_날짜면_받는다(self):
+        # 시작 2027-01-05 00:00 KST(= 01-04T15:00Z)와 23:30 KST(종료는 다음날 00:30, 자정을 넘음)는 모두 1월 5일의 근무
+        store = JsonStore(self.dir)
+        windows = (
+            WorkWindow(
+                datetime(2027, 1, 4, 15, 0, tzinfo=UTC),
+                datetime(2027, 1, 5, 1, 0, tzinfo=KST),
+            ),
+            WorkWindow(
+                datetime(2027, 1, 5, 23, 30, tzinfo=KST),
+                datetime(2027, 1, 6, 0, 30, tzinfo=KST),
+            ),
+        )
+        run(
+            store.save_availability(
+                "CO1", DAY, [Agent2Availability("D1", True, work_windows=windows)]
+            )
+        )
+        saved = run(store.list_availability("CO1", DAY))
+        self.assertEqual(saved[0].work_windows, windows)
+
+    def test_근무표_저장은_같은_기사가_두_번이면_거부하고_아무것도_바꾸지_않는다(self):
+        store = JsonStore(self.dir)
+        before = run(store.list_availability("CO1", DAY))
+        rows = [
+            Agent2Availability("D1", True, work_windows=(win(5, 11),)),
+            Agent2Availability("D2", False),
+            Agent2Availability("D1", False),
+        ]
+        with self.assertRaises(ValueError) as caught:
+            run(store.save_availability("CO1", DAY, rows))
+        self.assertEqual(
+            str(caught.exception),
+            "driver_availability.json 저장 행 driver_id=D1: 같은 기사의 행이 두 번 있습니다",
+        )
+        self.assertEqual(run(store.list_availability("CO1", DAY)), before)
+
+    def test_기사_id가_정수인_파일에_같은_번호의_문자열_id를_등록하면_중복으로_본다(
+        self,
+    ):
+        self.write("drivers.json", [*DRIVERS, {**DRIVERS[0], "id": 3, "name": "기사3"}])
+        store = JsonStore(self.dir)
+        before = run(store.list_drivers("CO1"))
+        run(store.add_drivers("CO1", [Driver("3", "새이름"), Driver("4", "기사4")]))
+        drivers = run(store.list_drivers("CO1"))
+        self.assertEqual([d.driver_id for d in drivers], ["D1", "D2", "3", "4"])
+        self.assertEqual(drivers[:3], before)
+        # 같은 id가 한 번 더 들어와도 늘지 않음
+        run(store.add_drivers("CO1", [Driver("4", "또새이름")]))
+        self.assertEqual(len(run(store.list_drivers("CO1"))), 4)
 
     def test_근무표는_그날만_새_내용으로_교체한다(self):
         store = JsonStore(self.dir)

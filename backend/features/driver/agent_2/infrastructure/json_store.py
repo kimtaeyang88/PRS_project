@@ -21,6 +21,8 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
         같은 (company_id, work_date, driver_id)의 근무표 행, 같은 (company_id, work_date, reservation_id, leg)의 작업 행이
         두 번 이상이면 ValueError (선별 결과에 같은 작업·기사가 중복되는 것을 막음)
         메모리 쓰기(save_availability, save_all)도 같은 가맹점에 등록된 기사만 받음
+        save_availability는 다시 읽을 수 없는 근무표도 거부 (근무 구간 시작일이 work_date와 다름 / 같은 기사 두 번 /
+        출근 가능인데 근무 구간이 없는 일반 DriverAvailability, 결근 행은 허용)
         같은 (company_id, id)의 기사 행이 두 번 이상이면 ValueError, 배정의 end가 start보다 늦지 않아도 ValueError (읽을 때와 save_all 모두)
     - 오류 메시지에는 파일 이름, 열 이름, 행 식별자(id / driver_id / reservation_id)만 담고 행의 다른 값(이름, 전화번호 등)은 담지 않음
 2. 내부 헬퍼
@@ -28,6 +30,7 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
     - _where : 오류 메시지용 위치 문구 (파일 이름 + 행 식별자)
     - _need / _enum / _time / _windows : 열 값 꺼내기, enum 변환, 시각 변환, 근무 구간 변환
     - _check_tables / _check_driver_ids / _check_unique : 읽은 테이블의 열 형식 / 기사 존재 / 중복 행 검사
+    - _check_savable : 저장하려는 근무표를 다시 읽을 수 있는지 검사 (근무 구간 시작일, 구간 없는 출근 가능 일반 근무표)
     - _check_span / _check_assignment_span : 확정 구간의 종료가 시작보다 늦은지 검사 (읽은 배정 행 / 저장하는 배정)
     - _driver / _availability / _job / _assignment : 행 → entity
     - _driver_row / _availability_row / _assignment_row : entity → 행 (메모리 쓰기용)
@@ -226,6 +229,29 @@ def _assignment(row: Row) -> Assignment:
     )
 
 
+def _check_savable(
+    availability: DriverAvailability, work_date: date, where: str
+) -> None:
+    """
+    저장하려는 근무표가 다시 읽을 수 있는 값인지 확인 (아니면 ValueError, 메시지에는 위치와 사유만)
+
+    - work_windows가 있으면 구간 시작일이 work_date와 같아야 함 (읽을 때와 같은 검사)
+    - work_windows가 없는 일반 DriverAvailability는 결근이어야 함
+    """
+    # 공통 entity 병합 전 임시 방식: 공통 DriverAvailability에는 근무 구간이 없어 속성이 있을 때만 사용
+    windows = getattr(availability, "work_windows", None)
+    if windows is None:
+        if availability.available:
+            raise ValueError(
+                f"{where}: 출근 가능한 근무표에는 근무 구간(work_windows)이 필요합니다"
+            )
+        return
+    try:
+        validate_work_date(windows, work_date)
+    except ValueError as error:
+        raise ValueError(f"{where}: work_windows: {error}") from None
+
+
 def _driver_row(company_id: str, driver: Driver) -> Row:
     return {
         "id": driver.driver_id,
@@ -422,10 +448,11 @@ class JsonStore:
         return [_driver(r) for r in _of(self._drivers, company_id)]
 
     async def add_drivers(self, company_id: str, drivers: Sequence[Driver]) -> None:
-        known = {r["id"] for r in _of(self._drivers, company_id)}
+        # 파일의 id는 정수일 수 있어 문자열로 맞춰 비교 (읽을 때도 str로 바꿈)
+        known = {str(r["id"]) for r in _of(self._drivers, company_id)}
         for driver in drivers:
-            if driver.driver_id not in known:
-                known.add(driver.driver_id)
+            if str(driver.driver_id) not in known:
+                known.add(str(driver.driver_id))
                 self._drivers.append(_driver_row(company_id, driver))
 
     async def list_availability(
@@ -441,12 +468,29 @@ class JsonStore:
         work_date: date,
         availability: Sequence[DriverAvailability],
     ) -> None:
+        """
+        그날 근무표를 통째로 교체 (메모리에만 반영, 하나라도 거부되면 아무것도 바꾸지 않음)
+
+        읽어서 다시 같은 근무표가 되도록, 읽을 수 없는 데이터는 ValueError로 거부
+        - 가맹점에 등록되지 않은 기사
+        - 같은 기사가 두 번 (읽을 때 거부하는 중복 행이 됨)
+        - 근무 구간 시작의 한국 날짜가 work_date와 다른 근무표
+        - 출근 가능(available)인데 근무 구간이 없는 일반 DriverAvailability
+          (work_windows가 없는 객체를 구간 없이 저장하면 다시 읽을 때 결근이 되어 값이 바뀜)
+          결근(available=False)은 일반 DriverAvailability도 저장함
+          Agent2Availability는 work_windows가 빈 값이어도 그대로 저장함 (읽으면 같은 값)
+        """
+        where = f"{AVAILABILITY_FILE} 저장"
         _check_driver_ids(
-            self._drivers,
-            company_id,
-            [a.driver_id for a in availability],
-            f"{AVAILABILITY_FILE} 저장",
+            self._drivers, company_id, [a.driver_id for a in availability], where
         )
+        seen: set[str] = set()
+        for a in availability:
+            row_where = f"{where} 행 driver_id={a.driver_id}"
+            if str(a.driver_id) in seen:
+                raise ValueError(f"{row_where}: 같은 기사의 행이 두 번 있습니다")
+            seen.add(str(a.driver_id))
+            _check_savable(a, work_date, row_where)
         rows = [_availability_row(company_id, work_date, a) for a in availability]
         replaced = {id(r) for r in _of(self._availability, company_id, work_date)}
         keep = [r for r in self._availability if id(r) not in replaced]
