@@ -68,7 +68,9 @@ uv run --locked python
 
 파일 제한값은 정수로 입력합니다. 잘못된 값은 `message.audit.invalid_setting` 경고를 남기고 해당 항목의 기본값을 사용합니다.
 
-Langfuse SDK가 감사 기록을 기존 팀 Langfuse 서버로 직접 보냅니다. 별도의 OpenTelemetry 수집 서버(Collector)나 추가 DB는 필요 없습니다. 다른 기능의 AI 입력까지 함께 전송되는 것을 막기 위해 `LangfuseAudit`는 파이썬 코드에서 메시지 전용 추적 설정(`TracerProvider`)을 사용합니다. 실행 ID는 Langfuse의 `trace_context`에 전달합니다.
+메시지 모듈은 Langfuse SDK의 `create_event()`로 팀 Langfuse 서버에 감사 기록을 보냅니다. 실행 ID는 `trace_context`에 전달합니다. SDK 내부에서 OpenTelemetry를 사용하므로 `uv.lock`에 관련 패키지가 남습니다. 별도의 수집 서버나 DB를 설치할 필요는 없습니다.
+
+다른 라이브러리가 자동으로 수집한 AI 입력을 제외하기 위해 [Langfuse의 전송 필터](https://langfuse.com/docs/observability/sdk/advanced-features)인 `is_langfuse_span`을 사용합니다. 같은 프로세스에서 같은 공개키를 쓰면 SDK는 최초 설정을 공유합니다. 다른 기능이 같은 키로 Langfuse에 직접 남기는 기록도 해당 프로젝트에 표시됩니다. 공통 클라이언트를 먼저 만드는 경우 그곳에도 같은 필터를 적용합니다.
 
 `message.audit.langfuse_unavailable` 경고가 나오면 SDK 설치와 주소·키 설정을 확인합니다. 원격 기록은 비동기입니다. FastAPI 앱 조립 시 라우터 등록 후 `wire_message()`를 한 번 호출하면, 정상 종료 시 기존 lifespan 정리가 끝난 뒤 `flush_audit()`를 작업 스레드에서 호출합니다. FastAPI 밖에서 서비스를 생성한 호출자는 종료 시 직접 호출합니다. `flush_audit()`는 대기 중인 전송을 처리하며 서버 저장을 보증하지 않습니다. 원격 장애 시 로컬에 성공적으로 기록한 로그는 유지되며 자동 재전송은 하지 않습니다.
 

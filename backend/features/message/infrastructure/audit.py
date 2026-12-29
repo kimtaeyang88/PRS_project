@@ -141,19 +141,14 @@ class LangfuseAudit:
         ):
             raise ValueError("Langfuse HTTPS 주소와 두 키를 확인하세요.")
 
-        from langfuse import Langfuse
-        from opentelemetry.sdk.resources import Resource
-        from opentelemetry.sdk.trace import TracerProvider
-        from opentelemetry.sdk.trace.sampling import ALWAYS_ON
+        from langfuse import Langfuse, is_langfuse_span
 
-        # 전역 추적 설정을 공유하면 다른 기능의 AI 입력까지 전송될 수 있습니다.
         self._client = Langfuse(
             base_url=base_url.rstrip("/"),
             public_key=public_key,
             secret_key=secret_key,
-            tracer_provider=TracerProvider(
-                resource=Resource({"service.name": "prs-message"}), sampler=ALWAYS_ON
-            ),
+            # 다른 라이브러리가 자동 수집한 AI 입력은 내보내지 않습니다.
+            should_export_span=is_langfuse_span,
             timeout=3,
         )
 

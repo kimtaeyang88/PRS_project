@@ -47,5 +47,4 @@ dev = [
 [project.optional-dependencies]
 observability = [
     "langfuse>=5.3,<6",
-    "opentelemetry-sdk>=1.46,<2",
 ]

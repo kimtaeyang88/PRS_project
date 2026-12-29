@@ -378,6 +378,7 @@ class AuditTest(TestCase):
         )
 
     def test_real_sdk_trace_id_and_safe_otlp_body(self):
+        # 다른 라이브러리의 자동 추적을 재현하고 전송 직전 데이터를 해석할 때만 사용합니다.
         from langfuse import propagate_attributes
         from opentelemetry import trace
         from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
@@ -400,14 +401,14 @@ class AuditTest(TestCase):
             patch("requests.Session.send", return_value=response) as send,
             propagate_attributes(user_id="private-user", session_id="private-session"),
         ):
-            provider = trace.get_tracer_provider()
             service = create_message_service(company_names=self.names)
-            self.assertIs(trace.get_tracer_provider(), provider)
-            # 같은 프로세스의 다른 기능에서 생성한 AI 기록은 감사 전송에 섞이면 안 됩니다.
-            trace.get_tracer("other.feature").start_span(
+            other = trace.get_tracer("other.feature").start_span(
                 "other.request",
                 attributes={"gen_ai.input.messages": "other-private-input"},
-            ).end()
+            )
+            # 실제로 기록된 입력을 Langfuse 필터가 제외했는지 확인합니다.
+            self.assertTrue(other.is_recording())
+            other.end()
             recipient_id = "1ac8d6a3-18e7-4de7-9fe6-ed08a27b8cdb"
             result = service.generate_confirmation(
                 self.event | {"recipient_id": recipient_id}, run_id=run_id
@@ -433,6 +434,7 @@ class AuditTest(TestCase):
             self.assertNotIn(b"private-user", body)
             self.assertNotIn(b"private-session", body)
             self.assertNotIn(b"other-private-input", body)
+            self.assertNotIn(b"other.request", body)
             batch = ExportTraceServiceRequest.FromString(body)
             for resource in batch.resource_spans:
                 for scope in resource.scope_spans:
