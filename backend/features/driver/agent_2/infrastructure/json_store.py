@@ -16,11 +16,15 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
     - DriverRepository + AssignmentRepository + DriverJobRepository 구현
     - 읽기 : 가맹점 / 날짜 열로 거르고 행을 entity로 변환
     - 오류 : 필수 파일 없음 FileNotFoundError, 시각 오프셋 없음 / 근무 구간 시작일이 work_date와 다름 / 값 오류 ValueError
+    - 검사 : 만들 때 모든 테이블의 company_id는 문자열, work_date는 YYYY-MM-DD 문자열이어야 하고
+        근무표 / 배정의 기사는 같은 가맹점의 drivers.json 행에 있어야 함 (어기면 ValueError, 조용히 빠지는 행을 막음)
+        메모리 쓰기(save_availability, save_all)도 같은 가맹점에 등록된 기사만 받음
     - 오류 메시지에는 파일 이름, 열 이름, 행 식별자(id / driver_id / reservation_id)만 담고 행의 다른 값(이름, 전화번호 등)은 담지 않음
 2. 내부 헬퍼
     - _read_table : 파일 1개를 행 목록으로 읽음
     - _where : 오류 메시지용 위치 문구 (파일 이름 + 행 식별자)
     - _need / _enum / _time / _windows : 열 값 꺼내기, enum 변환, 시각 변환, 근무 구간 변환
+    - _check_tables / _check_driver_ids : 읽은 테이블의 열 형식 / 기사 존재 검사
     - _driver / _availability / _job / _assignment : 행 → entity
     - _driver_row / _availability_row / _assignment_row : entity → 행 (메모리 쓰기용)
 """
@@ -272,6 +276,76 @@ def _of(rows: Sequence[Row], company_id: str, work_date: date | None = None):
     ]
 
 
+def _is_iso_date(value: object) -> bool:
+    """
+    YYYY-MM-DD 형식의 실제 날짜 문자열인지 확인 ("2027-1-5" 같은 표기는 거부)
+    """
+    if not isinstance(value, str):
+        return False
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
+def _check_tables(
+    drivers: Sequence[Row],
+    availability: Sequence[Row],
+    jobs: Sequence[Row],
+    assignments: Sequence[Row],
+) -> None:
+    """
+    읽은 테이블의 열 형식과 기사 존재를 검사 (어기면 ValueError)
+
+    - 모든 테이블 : company_id는 문자열
+    - 근무표 / 작업 / 배정 : work_date는 YYYY-MM-DD 문자열
+    - 근무표 / 배정 : driver_id는 같은 company_id의 drivers.json 행에 있어야 함
+    """
+    tables = (
+        (DRIVERS_FILE, drivers, False),
+        (AVAILABILITY_FILE, availability, True),
+        (JOBS_FILE, jobs, True),
+        (ASSIGNMENTS_FILE, assignments, True),
+    )
+    for table, rows, dated in tables:
+        for row in rows:
+            where = _where(table, row)
+            if not isinstance(_need(row, "company_id", where), str):
+                raise ValueError(f"{where}: company_id는 문자열이어야 합니다")
+            if dated and not _is_iso_date(_need(row, "work_date", where)):
+                raise ValueError(
+                    f"{where}: work_date는 YYYY-MM-DD 형식의 날짜 문자열이어야 합니다"
+                )
+    for row in drivers:
+        _need(row, "id", _where(DRIVERS_FILE, row))
+    for table, rows in (
+        (AVAILABILITY_FILE, availability),
+        (ASSIGNMENTS_FILE, assignments),
+    ):
+        for row in rows:
+            where = _where(table, row)
+            driver_id = _need(row, "driver_id", where)
+            _check_driver_ids(drivers, str(row["company_id"]), [driver_id], where)
+
+
+def _check_driver_ids(
+    drivers: Sequence[Row],
+    company_id: str,
+    driver_ids: Sequence[object],
+    where: str,
+) -> None:
+    """
+    기사 식별자가 모두 해당 가맹점의 drivers 행에 있는지 확인 (없으면 ValueError)
+    """
+    known = {str(r["id"]) for r in _of(drivers, company_id) if "id" in r}
+    for driver_id in driver_ids:
+        if str(driver_id) not in known:
+            raise ValueError(
+                f"{where}: driver_id={driver_id}가 가맹점 {company_id}의 "
+                f"{DRIVERS_FILE}에 없습니다"
+            )
+
+
 class JsonStore:
     """
     테이블 모양 JSON 폴더로 만든 임시 저장소 (쓰기는 메모리에만 반영)
@@ -283,6 +357,7 @@ class JsonStore:
         self._availability = _read_table(root / AVAILABILITY_FILE, True)
         self._jobs = _read_table(root / JOBS_FILE, required=True)
         self._assignments = _read_table(root / ASSIGNMENTS_FILE, required=False)
+        _check_tables(self._drivers, self._availability, self._jobs, self._assignments)
 
     # ---- DriverRepository
     async def list_drivers(self, company_id: str) -> list[Driver]:
@@ -308,6 +383,12 @@ class JsonStore:
         work_date: date,
         availability: Sequence[DriverAvailability],
     ) -> None:
+        _check_driver_ids(
+            self._drivers,
+            company_id,
+            [a.driver_id for a in availability],
+            f"{AVAILABILITY_FILE} 저장",
+        )
         rows = [_availability_row(company_id, work_date, a) for a in availability]
         replaced = {id(r) for r in _of(self._availability, company_id, work_date)}
         keep = [r for r in self._availability if id(r) not in replaced]
@@ -320,6 +401,12 @@ class JsonStore:
     async def save_all(
         self, company_id: str, work_date: date, assignments: Sequence[Assignment]
     ) -> None:
+        _check_driver_ids(
+            self._drivers,
+            company_id,
+            [a.detail.driver_id for a in assignments],
+            f"{ASSIGNMENTS_FILE} 저장",
+        )
         batch = {a.assignment_id: a for a in assignments}
         merged = {
             a.assignment_id: a for a in await self.list_by_date(company_id, work_date)
