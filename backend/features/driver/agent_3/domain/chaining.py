@@ -65,7 +65,7 @@ def find_chain(
     - 대면 입고는 약속 시각까지 도착해야 하고, 비대면 입고는 약속 시각 이후면 가능
     - 근무 시간과 다른 일정은 확인하지 않음
     """
-    
+
     if release.leg is not Leg.RELEASE or intake.leg is not Leg.INTAKE:
         return None
 
