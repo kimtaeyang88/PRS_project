@@ -58,12 +58,13 @@ class MessageService:
             for sink in self._audit_sinks:
                 try:
                     sink.write(entry)
-                except Exception:  # 외부 기록기 오류와 업무 처리를 격리합니다.
+                except Exception as exc:  # 기록기 오류와 업무 처리를 격리합니다.
                     _log.warning(
-                        "message.audit.write_failed sink=%s run_id=%s outcome=%s",
+                        "message.audit.write_failed sink=%s run_id=%s outcome=%s errno=%s",
                         type(sink).__name__,
                         entry.run_id,
                         outcome,
+                        exc.errno if isinstance(exc, OSError) else None,
                     )
 
         record(Outcome.STARTED)

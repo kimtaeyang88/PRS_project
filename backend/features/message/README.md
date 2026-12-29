@@ -30,7 +30,15 @@ uv run --locked pytest -q
 
 기본 개발 의존성에 관측 SDK를 포함하므로 로컬과 백엔드 CI에서 전송 데이터 검사가 실행됩니다. 이 테스트는 합성 자격 증명과 가로챈 HTTP 요청을 사용합니다.
 
-기본 기록 위치는 `~/.local/share/prs-message/audit.jsonl`입니다. 파일을 새로 만들 때 소유자만 읽고 쓰도록 설정합니다. 배포 환경에서는 `MESSAGE_AUDIT_PATH`에 쓰기 가능한 전용 영속 경로를 지정합니다. 운영 환경에서 보존 기간, 용량 한도, 순환 및 삭제 정책을 정합니다. 기록기는 파일을 매번 열고 닫으므로 외부에서 파일 이름을 바꾸면 다음 기록에서 원래 경로에 권한 0600으로 새 파일을 만듭니다. 보관 파일도 소유자만 접근할 수 있도록 유지합니다.
+## 로컬 감사 파일 관리
+
+`create_message_service()`는 `JsonlAudit`를 기본 기록기로 연결합니다. `generate_confirmation()`이 생성 시작과 결과를 각각 한 줄씩 기록합니다. Langfuse를 켜면 같은 기록을 원격 기록기에도 전달합니다.
+
+- 기본 경로는 `~/.local/share/prs-message/audit.jsonl`입니다. 배포 시에는 실행 계정 전용 영속 디렉터리를 지정합니다. Linux·macOS의 로컬 파일 시스템에서 같은 경로를 사용하는 워커는 `.lock` 파일을 통해 쓰기와 순환 순서를 맞춥니다. 새 로그와 잠금 파일의 권한은 `0600`입니다.
+- UTC 날짜가 바뀐 뒤 첫 기록을 쓰거나 다음 한 줄이 용량 제한을 넘기면 기존 파일을 `audit.jsonl.<UTC 순환 시각>.<고유값>.bak`으로 보관하고 새 파일에 씁니다. 시작과 결과가 서로 다른 파일에 있을 수 있으므로 `attempt_id`로 대조합니다.
+- 파일 생성 및 순환 시 이 기록기의 보관 파일 중 마지막 수정 후 보관 일수가 지난 파일과 보관 개수를 초과한 오래된 파일을 정리합니다. 기록이 없는 동안에는 정리 작업이 실행되지 않습니다. 외부에서 바꾼 `audit.jsonl.1` 등의 파일은 별도 관리합니다.
+- 기본값은 파일당 10 MiB, 보관 파일 7개, 보관 기간 7일입니다. 새 파일부터 같은 설정으로 정상 순환하면 활성 파일 포함 최대 80 MiB입니다. 설정을 줄여도 기존 파일을 잘라내지는 않습니다. 운영 환경의 보관 기준과 디스크 여유 공간에 맞게 조정합니다.
+- 정리에 실패하면 `message.audit.prune_failed`, 디스크 부족 등으로 쓸 수 없으면 `message.audit.write_failed` 경고와 오류 번호를 확인합니다. 메시지 생성과 다른 기록기 처리는 계속됩니다. 저장하지 못한 기록은 자동 복구되지 않습니다.
 
 ## Langfuse 연결
 
@@ -49,11 +57,16 @@ uv run --locked --env-file ../.env python
 | 환경 변수 | 설정 |
 | --- | --- |
 | MESSAGE_AUDIT_PATH | 로컬 JSONL 기록 경로. 기본 `~/.local/share/prs-message/audit.jsonl` |
+| MESSAGE_AUDIT_MAX_BYTES | 파일별 최대 바이트 수. 기본 10485760, 최소 1024 |
+| MESSAGE_AUDIT_BACKUP_COUNT | 활성 파일을 제외한 최대 보관 파일 수. 기본 7, 최소 1 |
+| MESSAGE_AUDIT_RETENTION_DAYS | 보관 파일의 마지막 기록 이후 보관 일수. 기본 7, 최소 1 |
 | MESSAGE_LANGFUSE_ENABLED | 기본 꺼짐. 전송을 허용할 때만 true |
 | LANGFUSE_BASE_URL | 팀 서버 HTTPS 기본 URL |
 | LANGFUSE_PUBLIC_KEY | 해당 프로젝트 공개키 |
 | LANGFUSE_SECRET_KEY | 해당 프로젝트 비밀키 |
 | LANGFUSE_TRACING_ENABLED | SDK 추적 설정. 예시는 true이며 false이면 원격 추적 꺼짐 |
+
+파일 제한값은 정수로 입력합니다. 잘못된 값은 `message.audit.invalid_setting` 경고를 남기고 해당 항목의 기본값을 사용합니다. 설정 변경 후 서비스를 다시 생성합니다.
 
 Langfuse SDK는 OpenTelemetry를 기반으로 동작합니다. `LangfuseAudit`는 메시지 전용 `TracerProvider`를 직접 구성해 서비스 이름(`prs-message`)과 샘플링 설정을 전역 추적 설정과 분리합니다. 실행 ID는 Langfuse의 `trace_context`에 명시하고, 감사 필드만 전달합니다.
 
@@ -77,6 +90,6 @@ finally:
     print(run_id.hex)
 ```
 
-출력된 ID로 로컬 JSONL과 Langfuse 추적을 대조합니다. 같은 시도에 `message.confirmation.generate.started`와 `message.confirmation.generate.generated` 두 건이 있어야 합니다.
+출력된 ID로 로컬 JSONL에서 같은 시도의 `started`와 `generated` 두 건을 확인합니다. 원격 기록을 켠 경우 Langfuse에서도 같은 Trace ID로 `message.confirmation.generate.started`와 `message.confirmation.generate.generated`를 대조합니다.
 
 © 2026 axfehlerlee (이정은). All rights reserved.

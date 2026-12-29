@@ -16,9 +16,36 @@ from features.message.infrastructure.catalog import load_confirmation
 from features.message.presentation.dependencies import provide_message_service
 
 
+def _audit_limit(name: str, default: int, *, minimum: int = 1) -> int:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    try:
+        limit = int(value)
+        if limit >= minimum:
+            return limit
+    except ValueError:
+        pass
+    logging.getLogger(__name__).warning(
+        "message.audit.invalid_setting key=%s default=%s", name, default
+    )
+    return default
+
+
 def _audit_sinks() -> tuple[AuditSink, ...]:
     path = os.getenv("MESSAGE_AUDIT_PATH") or "~/.local/share/prs-message/audit.jsonl"
-    local = JsonlAudit(Path(path).expanduser())
+    local = JsonlAudit(
+        Path(path).expanduser(),
+        max_bytes=_audit_limit(
+            "MESSAGE_AUDIT_MAX_BYTES", JsonlAudit.DEFAULT_MAX_BYTES, minimum=1024
+        ),
+        backup_count=_audit_limit(
+            "MESSAGE_AUDIT_BACKUP_COUNT", JsonlAudit.DEFAULT_BACKUP_COUNT
+        ),
+        retention_days=_audit_limit(
+            "MESSAGE_AUDIT_RETENTION_DAYS", JsonlAudit.DEFAULT_RETENTION_DAYS
+        ),
+    )
     if os.getenv("MESSAGE_LANGFUSE_ENABLED", "").lower() != "true":
         return (local,)
     try:

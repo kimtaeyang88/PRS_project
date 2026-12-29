@@ -1,11 +1,12 @@
 # Copyright © 2026 axfehlerlee (이정은). All rights reserved.
 """합성 이벤트만 사용합니다. 팀 서버 설정이 있어도 외부 요청을 보내지 않습니다."""
 
+import errno
 import gzip
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -38,6 +39,152 @@ class AuditTest(TestCase):
 
     def records(self):
         return [json.loads(line) for line in self.path.read_text().splitlines()]
+
+    def archives(self):
+        return list(self.path.parent.glob("audit.jsonl.*.bak"))
+
+    def test_new_utc_day_rotates_and_prunes_only_expired_managed_files(self):
+        self.service.generate_confirmation(self.event)
+        original = self.path.read_bytes()
+        yesterday = (datetime.now(UTC) - timedelta(days=1)).timestamp()
+        os.utime(self.path, (yesterday, yesterday))
+        self.service.generate_confirmation(self.event)
+        (archive,) = self.archives()
+        self.assertEqual(archive.read_bytes(), original)
+        self.assertEqual(archive.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(len(self.records()), 2)
+
+        external = self.path.with_name("audit.jsonl.1")
+        external.write_text("external")
+        link = self.path.with_name(
+            f"audit.jsonl.20260101T000000000000Z.{uuid4().hex}.bak"
+        )
+        link.symlink_to(external)
+        expired = (datetime.now(UTC) - timedelta(days=8)).timestamp()
+        for path in (archive, external):
+            os.utime(path, (expired, expired))
+        os.utime(self.path, (yesterday, yesterday))
+        self.service.generate_confirmation(self.event)
+        self.assertFalse(archive.exists())
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(external.read_text(), "external")
+
+    def test_size_limit_keeps_newest_archives_after_restart(self):
+        os.environ.update(
+            MESSAGE_AUDIT_MAX_BYTES="1024", MESSAGE_AUDIT_BACKUP_COUNT="2"
+        )
+        run_ids = [uuid4() for _ in range(12)]
+        for run_id in run_ids:
+            service = create_message_service(company_names=self.names)
+            service.generate_confirmation(self.event, run_id=run_id)
+        archives = sorted(self.archives())
+        self.assertEqual(len(archives), 2)
+        remaining = []
+        for path in [*archives, self.path]:
+            self.assertLessEqual(path.stat().st_size, 1024)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            remaining.extend(
+                json.loads(line)["run_id"] for line in path.read_text().splitlines()
+            )
+        expected = [run_id.hex for run_id in run_ids for _ in range(2)]
+        self.assertEqual(remaining, expected[-len(remaining) :])
+
+    def test_invalid_limits_warn_without_logging_values_or_disabling_audit(self):
+        os.environ.update(
+            MESSAGE_AUDIT_MAX_BYTES="secret-value",
+            MESSAGE_AUDIT_BACKUP_COUNT="0",
+            MESSAGE_AUDIT_RETENTION_DAYS="-1",
+        )
+        with self.assertLogs("wiring.message", level="WARNING") as log:
+            service = create_message_service(company_names=self.names)
+        service.generate_confirmation(self.event)
+        self.assertEqual(len(log.output), 3)
+        self.assert_private(str(log.output))
+        self.assertEqual(len(self.records()), 2)
+
+    def test_cleanup_failure_warns_and_keeps_writing(self):
+        os.environ["MESSAGE_AUDIT_RETENTION_DAYS"] = "1"
+        service = create_message_service(company_names=self.names)
+        service.generate_confirmation(self.event)
+        expired = (datetime.now(UTC) - timedelta(days=2)).timestamp()
+        os.utime(self.path, (expired, expired))
+        with (
+            patch.object(
+                Path,
+                "unlink",
+                side_effect=PermissionError(errno.EACCES, "secret-value"),
+            ),
+            self.assertLogs("features.message", level="WARNING") as log,
+        ):
+            service.generate_confirmation(self.event)
+        self.assertIn("message.audit.prune_failed", log.output[0])
+        self.assert_private(str(log.output))
+        self.assertEqual(len(self.archives()), 1)
+        self.assertEqual(
+            [r["outcome"] for r in self.records()], ["started", "generated"]
+        )
+
+    def test_reject_symlink_for_active_file_and_lock(self):
+        for name in ("audit.jsonl", "audit.jsonl.lock"):
+            with self.subTest(name=name), TemporaryDirectory() as tmp:
+                target = Path(tmp) / "untouched"
+                target.write_text("original")
+                (Path(tmp) / name).symlink_to(target)
+                os.environ["MESSAGE_AUDIT_PATH"] = str(Path(tmp) / "audit.jsonl")
+                service = create_message_service(company_names=self.names)
+                with self.assertLogs("features.message", level="WARNING") as log:
+                    service.generate_confirmation(self.event)
+                self.assertIn("message.audit.write_failed", log.output[0])
+                self.assertEqual(target.read_text(), "original")
+
+    def test_disk_full_preserves_result_and_other_sink(self):
+        os.environ["MESSAGE_LANGFUSE_ENABLED"] = "true"
+        with (
+            patch("wiring.message.LangfuseAudit") as remote,
+            patch("os.write", side_effect=OSError(errno.ENOSPC, "secret-value")),
+            self.assertLogs("features.message", level="WARNING") as log,
+        ):
+            service = create_message_service(company_names=self.names)
+            result = service.generate_confirmation(self.event)
+            with self.assertRaises(ValidationError):
+                service.generate_confirmation({})
+        self.assertEqual(result["template_code"], "CHA-02")
+        self.assertEqual(remote.return_value.write.call_count, 4)
+        self.assertIn(f"errno={errno.ENOSPC}", log.output[0])
+        self.assert_private(str(log.output))
+        self.assertEqual(self.records(), [])
+
+    def test_short_write_does_not_corrupt_adjacent_lines(self):
+        self.service.generate_confirmation(self.event)
+        original = self.path.read_bytes()
+        write = os.write
+        with (
+            patch("os.write", side_effect=lambda fd, line: write(fd, line[:10])),
+            self.assertLogs("features.message", level="WARNING"),
+        ):
+            self.service.generate_confirmation(self.event)
+        self.assertEqual(self.path.read_bytes(), original)
+        self.service.generate_confirmation(self.event)
+        self.assertEqual(len(self.records()), 4)
+
+    def test_parallel_rollover_keeps_each_attempt_once(self):
+        os.environ.update(
+            MESSAGE_AUDIT_MAX_BYTES="1024", MESSAGE_AUDIT_BACKUP_COUNT="100"
+        )
+        service = create_message_service(company_names=self.names)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(service.generate_confirmation, [self.event] * 100))
+        archives = self.archives()
+        self.assertGreater(len(archives), 1)
+        attempts = {}
+        for path in [*archives, self.path]:
+            self.assertLessEqual(path.stat().st_size, 1024)
+            for line in path.read_text().splitlines():
+                row = json.loads(line)
+                attempts.setdefault(row["attempt_id"], []).append(row["outcome"])
+        self.assertEqual(len(attempts), 100)
+        for pair in attempts.values():
+            self.assertCountEqual(pair, ["started", "generated"])
 
     def test_same_run_separate_attempts(self):
         run_id = uuid4()
