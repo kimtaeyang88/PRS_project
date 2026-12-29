@@ -174,9 +174,6 @@ def recommend_assignments(
     """
     driver_ids = {c.job_key: c.driver_ids for c in candidates}
     shifts = {d.driver_id: d.shift for d in drivers}
-    # 공통 entity 병합 전 임시 방식: 근무 구간은 확장 근무표(work_windows)에만 있어 속성이 있을 때만 사용
-    # (select_candidates와 같은 규칙으로 판정해야 후보로 고른 기사에게 구간 밖 시간을 추천하지 않음)
-    windows = {d.driver_id: getattr(d, "work_windows", None) or None for d in drivers}
     schedules = {
         d.driver_id: [c for c in confirmed if c.driver_id == d.driver_id]
         for d in drivers
@@ -192,9 +189,7 @@ def recommend_assignments(
         choices = []
         for driver_id in driver_ids[job.key]:
             schedule = schedules[driver_id]
-            options = available_intervals(
-                job, shifts[driver_id], schedule, rules, windows[driver_id]
-            )
+            options = available_intervals(job, shifts[driver_id], schedule, rules)
             if options:
                 gap = gap_to_nearest(options[0], schedule)
                 choices.append(
