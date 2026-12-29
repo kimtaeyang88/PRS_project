@@ -38,10 +38,12 @@ from features.driver.domain.service.schedule import possible_intervals
 from features.driver.domain.service.selection import select_candidates
 from tests.features.driver.agent_2.test_handoff_contract import load_handoff_inputs
 
-GAP = pytest.mark.xfail(
-    strict=True,
-    reason="공통 배정 코드가 근무 구간을 받지 않음 — 병합 때 제안(proposal/common-work-windows)",
-)
+GAP_REASON = "공통 배정 코드가 근무 구간을 받지 않음 — 병합 때 제안(proposal/common-work-windows)"
+# raises를 좁혀 둔 이유: 다른 예외(TypeError 등)는 알려진 차이가 아니라 고장이므로 실패로 드러나야 한다.
+# 현재 공통 코드가 실제로 내는 예외 종류별로 표시를 나눈다.
+GAP = pytest.mark.xfail(strict=True, raises=AssertionError, reason=GAP_REASON)
+GAP_INVALID_PLAN = pytest.mark.xfail(strict=True, raises=InvalidPlan, reason=GAP_REASON)
+GAP_INDEX = pytest.mark.xfail(strict=True, raises=IndexError, reason=GAP_REASON)
 
 KST = timezone(timedelta(hours=9))
 
@@ -168,7 +170,7 @@ class AdjustmentInsideWindowTest(TestCase):
         )
         return [r.assignment.interval.start for r in changed.recommendations]
 
-    @GAP
+    @GAP_INVALID_PLAN
     def test_changed_driver_with_morning_shift_departs_inside_window(self):
         # D1은 shift가 오전이라 되돌린 공통 코드는 13:00 출발을 만들지 못한다.
         self.assertEqual(self.change_to("D1"), [at(13)])
@@ -178,7 +180,7 @@ class AdjustmentInsideWindowTest(TestCase):
         # D2는 shift가 종일이지만 되돌린 공통 코드는 12:15 출발을 만든다(구간은 13시 시작).
         self.assertEqual(self.change_to("D2"), [at(13)])
 
-    @GAP
+    @GAP_INVALID_PLAN
     def test_check_plan_accepts_departure_inside_window_with_morning_shift(self):
         # shift만 보면 갈 수 없는 D1도 구간 안인 13:00 출발이면 승인할 수 있다.
         plan = self.plan_of("D1", at(13))
@@ -221,7 +223,7 @@ class ReplacementInsideWindowTest(TestCase):
             self.rules,
         )
 
-    @GAP
+    @GAP_INDEX
     def test_replacement_departs_inside_window_when_shift_disagrees(self):
         # D3는 shift가 오전이지만 구간은 13~19시라 13:00에 출발한다.
         d3 = roster("D3", Shift.MORNING, (at(13), at(19)))
