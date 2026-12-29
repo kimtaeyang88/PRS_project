@@ -58,13 +58,19 @@ def at(hour: int, minute: int = 0) -> datetime:
 
 
 class FakeDrivers:
-    def __init__(self, availability, error=None):
+    def __init__(self, availability, error=None, roster=None, roster_error=None):
         self._availability = availability
         self._error = error
+        self._roster = [Driver("D1", NAME, PHONE)] if roster is None else roster
+        self._roster_error = roster_error
         self.calls = []
+        self.roster_calls = []
 
     async def list_drivers(self, company_id):
-        return [Driver("D1", NAME, PHONE)]
+        self.roster_calls.append(company_id)
+        if self._roster_error:
+            raise self._roster_error
+        return list(self._roster)
 
     async def add_drivers(self, company_id, drivers):
         raise NotImplementedError
@@ -119,6 +125,17 @@ def confirmed(assignment_id, driver_id, start, end):
     )
 
 
+def own(assignment_id, driver_id, job_key, start, end):
+    """작업 job_key 자신의 활성 배정 (재선별 때 간격 판정에서 빠지는 대상)"""
+    interval = BusyInterval(job_key, start, end)
+    return Assignment(
+        assignment_id,
+        ConfirmedAssignment(driver_id, Terminal.T1, interval),
+        "M1",
+        AssignmentStatus.PENDING,
+    )
+
+
 J1 = DriverJob("R1", Leg.INTAKE, Terminal.T1, at(10))
 J2 = DriverJob("R2", Leg.RELEASE, Terminal.T1, at(11))
 J3 = DriverJob("R3", Leg.INTAKE, Terminal.T1, at(14))
@@ -143,10 +160,12 @@ def run(
     rules=None,
     drivers_error=None,
     jobs_error=None,
+    roster=None,
+    roster_error=None,
 ):
     request = request or Agent2Request("CO1", DAY)
     stores = (
-        FakeDrivers(availability, drivers_error),
+        FakeDrivers(availability, drivers_error, roster, roster_error),
         FakeAssignments(saved),
         FakeJobs(jobs, jobs_error),
     )
@@ -235,6 +254,46 @@ class RunSelectionOkTest(TestCase):
 
         self.assertTrue(handoff.ok)
 
+    def test_기사_명단에_있고_근무표_행이_없는_기사를_제외해도_오류가_아니다(self):
+        # D1은 명단에만 있음 (근무표는 D2, D3). 제외해도 D1은 어차피 후보가 아님
+        # D2: J1 가능(10:25+10=10:35 <= 11:20), J2 불가(11:20 일정이 J2 끝과 겹침), J3 가능(12:00+10 <= 13:35)
+        # D3: 근무 13~19라 J3만 가능(출발 13:35)
+        rows = [AVAILABILITY[1], AVAILABILITY[2]]
+        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
+        handoff, (drivers, _, _) = run(request, availability=rows)
+
+        self.assertTrue(handoff.ok)
+        self.assertEqual(
+            handoff.candidates,
+            (
+                JobCandidates(J1.key, ("D2",)),
+                JobCandidates(J2.key, ()),
+                JobCandidates(J3.key, ("D2", "D3")),
+            ),
+        )
+        self.assertEqual(handoff.available_count, 2)
+        self.assertEqual(handoff.excluded_driver_ids, frozenset({"D1"}))
+        self.assertEqual(drivers.roster_calls, ["CO1"])
+
+    def test_근무표가_비어_있어도_명단에_있는_제외_기사는_오류가_아니다(self):
+        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
+        handoff, _ = run(request, availability=[])
+
+        self.assertTrue(handoff.ok)
+        self.assertEqual(handoff.available_count, 0)
+        self.assertEqual(handoff.unassignable_keys, (J1.key, J2.key, J3.key))
+
+    def test_제외_기사가_모두_근무표에_있거나_제외가_없으면_명단을_조회하지_않는다(
+        self,
+    ):
+        for excluded in (frozenset({"D1"}), frozenset()):
+            with self.subTest(excluded=excluded):
+                request = Agent2Request("CO1", DAY, excluded_driver_ids=excluded)
+                handoff, (drivers, _, _) = run(request)
+
+                self.assertTrue(handoff.ok)
+                self.assertEqual(drivers.roster_calls, [])
+
     def test_기준값을_바꿔_줄_수_있다(self):
         # 간격 60분: J1의 D2는 10:25+60=11:25 > 11:20이라 불가, D1은 그대로 불가 → 가능한 기사 없음
         handoff, _ = run(rules=PlanningRules(min_gap_minutes=60))
@@ -284,6 +343,76 @@ class ReselectionTest(TestCase):
 
         self.assertEqual(handoff.availability, tuple(AVAILABILITY))
         self.assertEqual(handoff.available_count, 3)
+
+    # 자기 배정: D1이 R1(J1)을 활성 배정으로 맡고 있음 (J1 점유 09:35~10:25)
+    # 다른 확정 일정은 D2의 R-OLD(11:20~12:00)만 둠
+    def own_saved(self):
+        return [
+            own("A3", "D1", J1.key, at(9, 35), at(10, 25)),
+            confirmed("A2", "D2", at(11, 20), at(12, 0)),
+        ]
+
+    def test_재선별하면_대상_작업을_지금_맡은_기사도_후보에_남는다(self):
+        # 자기 배정을 빼면 D1은 확정 일정이 없어 J1 가능, D2는 10:25+10=10:35 <= 11:20이라 가능, D3는 근무 13시부터라 불가
+        request = Agent2Request("CO1", DAY, target_job_keys=frozenset({J1.key}))
+        handoff, _ = run(request, saved=self.own_saved())
+
+        self.assertEqual(candidates_of(handoff), {J1.key: ("D1", "D2")})
+
+    def test_전체_선별은_자기_배정을_그대로_간격_판정에_쓴다(self):
+        # J1: D1은 자기 배정 09:35~10:25와 겹쳐 불가 → (D2)
+        # J2(10:40~11:20): D1은 10:25+10=10:35 <= 10:40 가능, D2는 11:20 일정과 겹쳐 불가 → (D1)
+        # J3(13:35~14:25): 확정 일정이 모두 한참 앞 → (D1, D2, D3)
+        handoff, _ = run(saved=self.own_saved())
+
+        self.assertEqual(
+            candidates_of(handoff),
+            {
+                J1.key: ("D2",),
+                J2.key: ("D1",),
+                J3.key: ("D1", "D2", "D3"),
+            },
+        )
+
+    def test_재선별해도_대상이_아닌_작업의_자기_배정은_간격_판정에_남는다(self):
+        # D1의 J1 배정을 09:35~10:35로 두면 J2(출발 10:40)는 10:35+10=10:45 > 10:40이라 D1 불가
+        # J2 재선별: D1 불가, D2 가능(확정 일정 없음), D3 근무 13시부터라 불가 → (D2)
+        # J1 재선별: 자기 배정을 빼서 D1 가능, D2 가능 → (D1, D2)
+        saved = [own("A3", "D1", J1.key, at(9, 35), at(10, 35))]
+        only_j2 = Agent2Request("CO1", DAY, target_job_keys=frozenset({J2.key}))
+        only_j1 = Agent2Request("CO1", DAY, target_job_keys=frozenset({J1.key}))
+
+        self.assertEqual(candidates_of(run(only_j2, saved=saved)[0]), {J2.key: ("D2",)})
+        self.assertEqual(
+            candidates_of(run(only_j1, saved=saved)[0]), {J1.key: ("D1", "D2")}
+        )
+
+    def test_재선별해도_같은_기사의_다른_작업_확정_일정은_간격_판정에_남는다(self):
+        # D1: 자기 배정(J1) 09:35~10:25 + 다른 작업 일정 09:00~09:30(09:30+10=09:40 > 출발 09:35라 불가)
+        # 자기 배정만 빠지므로 D1은 여전히 불가, D2 가능 → (D2)
+        saved = [
+            own("A3", "D1", J1.key, at(9, 35), at(10, 25)),
+            confirmed("A1", "D1", at(9, 0), at(9, 30)),
+        ]
+        request = Agent2Request("CO1", DAY, target_job_keys=frozenset({J1.key}))
+        handoff, _ = run(request, saved=saved)
+
+        self.assertEqual(candidates_of(handoff), {J1.key: ("D2",)})
+
+    def test_여러_작업을_재선별하면_대상의_자기_배정만_모두_빠진다(self):
+        # J1·J2를 D1이 맡음(J1 09:35~10:25, J2 10:40~11:20), 다른 확정 일정 없음
+        # 둘 다 대상이라 두 배정이 모두 빠져 D1·D2 모두 두 작업에 가능 (D3은 근무 13시부터라 불가)
+        saved = [
+            own("A3", "D1", J1.key, at(9, 35), at(10, 25)),
+            own("A4", "D1", J2.key, at(10, 40), at(11, 20)),
+        ]
+        request = Agent2Request("CO1", DAY, target_job_keys=frozenset({J1.key, J2.key}))
+        handoff, _ = run(request, saved=saved)
+
+        self.assertEqual(
+            candidates_of(handoff),
+            {J1.key: ("D1", "D2"), J2.key: ("D1", "D2")},
+        )
 
 
 class RejectionTest(TestCase):
@@ -402,11 +531,45 @@ class RejectionTest(TestCase):
         self.assert_rejected(handoff, IssueCode.UNKNOWN_EXCLUDED_DRIVER)
         self.assertEqual(handoff.errors[0].ref, "D9")
 
-    def test_근무표가_비어_있으면_제외_기사는_모두_근무표에_없다(self):
-        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
-        handoff, _ = run(request, availability=[])
+    def test_기사_명단에도_없는_제외_기사는_명단에_있는_기사와_함께_줘도_그_기사만_거부한다(
+        self,
+    ):
+        # 명단 D1·D2, 근무표 D1~D3: D4는 어디에도 없음 (D2는 명단에 있고 근무표 행이 없어도 오류 아님)
+        roster = [Driver("D1", NAME, PHONE), Driver("D2", NAME, PHONE)]
+        rows = [AVAILABILITY[0], AVAILABILITY[2]]
+        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D2", "D4"}))
+        handoff, _ = run(request, availability=rows, roster=roster)
 
         self.assert_rejected(handoff, IssueCode.UNKNOWN_EXCLUDED_DRIVER)
+        self.assertEqual([e.ref for e in handoff.errors], ["D4"])
+
+    def test_명단이_비어_있고_근무표에도_없으면_제외_기사는_거부한다(self):
+        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
+        handoff, _ = run(request, availability=[], roster=[])
+
+        self.assert_rejected(handoff, IssueCode.UNKNOWN_EXCLUDED_DRIVER)
+        self.assertEqual(handoff.errors[0].ref, "D1")
+
+    def test_기사_명단_조회가_ValueError를_내면_STORE_ERROR다(self):
+        message = "drivers.json 2행 driver_id: 빈 값입니다"
+        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D9"}))
+        handoff, _ = run(request, roster_error=ValueError(message))
+
+        self.assert_rejected(handoff, IssueCode.STORE_ERROR)
+        self.assertEqual(handoff.errors[0].message, message)
+
+    def test_기사_명단_조회가_FileNotFoundError를_내면_STORE_ERROR다(self):
+        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D9"}))
+        handoff, _ = run(request, roster_error=FileNotFoundError("drivers.json"))
+
+        self.assert_rejected(handoff, IssueCode.STORE_ERROR)
+        self.assertIn("drivers.json", handoff.errors[0].message)
+
+    def test_기사_명단_조회의_그_밖의_예외는_그대로_나간다(self):
+        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D9"}))
+
+        with self.assertRaises(RuntimeError):
+            run(request, roster_error=RuntimeError("연결 끊김"))
 
     def test_입력_오류가_여럿이면_모아서_알리고_선별하지_않는다(self):
         naive = DriverJob("R9", Leg.INTAKE, Terminal.T1, datetime(2027, 1, 5, 10, 0))

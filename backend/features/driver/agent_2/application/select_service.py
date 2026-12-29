@@ -8,6 +8,7 @@
     - 요청 검증 → 저장소 조회 → 입력 검증 → (재선별 대상만) 선별 → 넘김 데이터
 2. 내부 헬퍼
     - _check_request : 요청 형식 확인
+    - _roster_ids : 제외 기사 중 근무표에 없는 기사가 있을 때만 기사 명단 id를 조회
     - _check_inputs : 조회한 입력을 포트 계약만 믿지 않고 다시 확인
     - _failed : 오류만 채운 넘김 데이터
     - _key_text : 작업 키를 "R01:INTAKE" 형태 문자열로
@@ -93,9 +94,30 @@ def _is_naive(value: datetime) -> bool:
     return value.tzinfo is None or value.utcoffset() is None
 
 
-def _check_inputs(request: Agent2Request, inputs: SelectionInputs) -> list[InputIssue]:
+async def _roster_ids(
+    drivers: DriverRepository, request: Agent2Request, inputs: SelectionInputs
+) -> frozenset[str]:
+    """
+    제외 기사 중 그날 근무표에 없는 기사가 있을 때만 기사 명단(가맹점 소속 기사)의 id를 조회
+
+    근무표에 없다는 것만으로는 오류가 아니라서(명단에는 있는 기사일 수 있음) 명단을 확인해야 하고,
+    확인할 기사가 없으면 조회하지 않음
+    """
+    in_table = {a.driver_id for a in inputs.availability}
+    if not request.excluded_driver_ids - in_table:
+        return frozenset()
+    roster = await drivers.list_drivers(request.company_id)
+    return frozenset(d.driver_id for d in roster)
+
+
+def _check_inputs(
+    request: Agent2Request, inputs: SelectionInputs, roster_ids: frozenset[str]
+) -> list[InputIssue]:
     """
     조회한 입력 확인 (저장소 구현과 무관하게 서비스에서 다시 검사)
+
+    제외 기사는 기사 명단에도 그날 근무표에도 없는 id만 오류
+    (명단에 있는데 그날 근무표 행이 없는 기사는 결근과 같아서 제외해도 오류가 아님)
     """
     issues = []
 
@@ -139,12 +161,12 @@ def _check_inputs(request: Agent2Request, inputs: SelectionInputs) -> list[Input
             )
         )
 
-    in_table = {a.driver_id for a in inputs.availability}
-    for driver_id in sorted(request.excluded_driver_ids - in_table):
+    known = {a.driver_id for a in inputs.availability} | roster_ids
+    for driver_id in sorted(request.excluded_driver_ids - known):
         issues.append(
             InputIssue(
                 IssueCode.UNKNOWN_EXCLUDED_DRIVER,
-                f"제외 기사 {driver_id}가 {request.work_date} 근무표에 없습니다.",
+                f"제외 기사 {driver_id}가 기사 명단과 {request.work_date} 근무표에 없습니다.",
                 driver_id,
             )
         )
@@ -163,7 +185,10 @@ async def run_selection(
 
     - 입력 오류(요청, 저장소, 입력 값)는 예외가 아니라 errors로 돌려주며 이때는 선별하지 않음
     - 저장소가 ValueError / FileNotFoundError를 내면 STORE_ERROR (그 밖의 예외는 그대로 나감)
-    - target_job_keys가 있으면 그 작업만 선별하고, 확정 일정은 전부 간격 판정에 씀
+    - target_job_keys가 있으면 그 작업만 선별(재선별)
+      확정 일정은 간격 판정에 쓰되, 대상 작업 자신의 활성 배정은 뺌 (지금 맡은 기사도 후보에 남기기 위해)
+      대상이 아닌 다른 작업의 확정 일정은 그대로 씀
+    - 제외 기사는 기사 명단에도 근무표에도 없는 id만 UNKNOWN_EXCLUDED_DRIVER
     - rules를 주지 않으면 기본 기준값(PlanningRules())
     """
     request_errors = _check_request(request)
@@ -179,24 +204,29 @@ async def run_selection(
             request.work_date,
             request.excluded_driver_ids,
         )
+        roster_ids = await _roster_ids(drivers, request, inputs)
     except (ValueError, FileNotFoundError) as error:
         return _failed(request, [InputIssue(IssueCode.STORE_ERROR, str(error))])
 
-    input_errors = _check_inputs(request, inputs)
+    input_errors = _check_inputs(request, inputs, roster_ids)
     if input_errors:
         return _failed(request, input_errors)
 
     targets = request.target_job_keys
-    day_jobs = (
-        inputs.jobs
-        if targets is None
-        else tuple(job for job in inputs.jobs if job.key in targets)
-    )
+    if targets is None:
+        day_jobs = inputs.jobs
+        confirmed = inputs.confirmed
+    else:
+        day_jobs = tuple(job for job in inputs.jobs if job.key in targets)
+        # 재선별: 대상 작업 자신의 활성 배정은 간격 판정에서 뺌
+        confirmed = tuple(
+            c for c in inputs.confirmed if c.interval.job_key not in targets
+        )
     result = select_candidates(
         day_jobs,
         inputs.availability,
         rules or PlanningRules(),
-        inputs.confirmed,
+        confirmed,
         inputs.excluded_driver_ids,
     )
     return Agent2Handoff(

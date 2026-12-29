@@ -31,7 +31,7 @@ class IssueCode(StrEnum):
     NAIVE_TIME = "NAIVE_TIME"  # 시간대가 없는 시각 (작업 약속 시각, 확정 일정 시각)
     DUPLICATE_JOB = "DUPLICATE_JOB"  # 같은 작업 키가 두 번 이상 있음
     UNKNOWN_TARGET_JOB = "UNKNOWN_TARGET_JOB"  # 재선별 대상이 그날 작업에 없음
-    UNKNOWN_EXCLUDED_DRIVER = "UNKNOWN_EXCLUDED_DRIVER"  # 제외 기사가 근무표에 없음
+    UNKNOWN_EXCLUDED_DRIVER = "UNKNOWN_EXCLUDED_DRIVER"  # 제외 기사가 명단에도 없음
 
 
 @dataclass(frozen=True)
