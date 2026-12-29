@@ -30,6 +30,9 @@ class IssueCode(StrEnum):
     STORE_ERROR = "STORE_ERROR"  # 저장소가 읽을 수 없는 값이나 파일을 만남
     NAIVE_TIME = "NAIVE_TIME"  # 시간대가 없는 시각 (작업 약속 시각, 확정 일정 시각)
     DUPLICATE_JOB = "DUPLICATE_JOB"  # 같은 작업 키가 두 번 이상 있음
+    DUPLICATE_AVAILABILITY = (
+        "DUPLICATE_AVAILABILITY"  # 같은 기사의 근무표 행이 두 번 이상 있음
+    )
     UNKNOWN_TARGET_JOB = "UNKNOWN_TARGET_JOB"  # 재선별 대상이 그날 작업에 없음
     UNKNOWN_EXCLUDED_DRIVER = "UNKNOWN_EXCLUDED_DRIVER"  # 제외 기사가 명단에도 없음
 

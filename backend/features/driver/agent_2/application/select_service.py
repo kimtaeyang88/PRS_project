@@ -152,6 +152,17 @@ def _check_inputs(
                 )
             )
 
+    availability_counts = Counter(a.driver_id for a in inputs.availability)
+    for driver_id, count in sorted(availability_counts.items()):
+        if count > 1:
+            issues.append(
+                InputIssue(
+                    IssueCode.DUPLICATE_AVAILABILITY,
+                    f"기사 {driver_id}의 {request.work_date} 근무표 행이 {count}번 있습니다.",
+                    driver_id,
+                )
+            )
+
     for key in sorted((request.target_job_keys or frozenset()) - set(counts)):
         issues.append(
             InputIssue(

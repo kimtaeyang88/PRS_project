@@ -538,6 +538,27 @@ class RejectionTest(TestCase):
 
         self.assertTrue(handoff.ok)
 
+    def test_같은_기사의_근무표_행이_두_번_이상_있으면_거부한다(self):
+        # D1 2행, D2 3행, D3 1행 → D1·D2만 기사 id 순으로 거부 (available_count가 2배가 되는 것을 막음)
+        rows = [
+            AVAILABILITY[0],
+            Agent2Availability("D1", False),
+            AVAILABILITY[1],
+            AVAILABILITY[1],
+            AVAILABILITY[1],
+            AVAILABILITY[2],
+        ]
+        handoff, _ = run(availability=rows)
+
+        self.assert_rejected(
+            handoff,
+            IssueCode.DUPLICATE_AVAILABILITY,
+            IssueCode.DUPLICATE_AVAILABILITY,
+        )
+        self.assertEqual([e.ref for e in handoff.errors], ["D1", "D2"])
+        self.assertIn("2번", handoff.errors[0].message)
+        self.assertIn("3번", handoff.errors[1].message)
+
     def test_재선별_대상이_그날_작업에_없으면_거부한다(self):
         missing = JobKey("R9", Leg.INTAKE)
         request = Agent2Request(
@@ -666,6 +687,7 @@ class HandoffTypesTest(TestCase):
                     "STORE_ERROR",
                     "NAIVE_TIME",
                     "DUPLICATE_JOB",
+                    "DUPLICATE_AVAILABILITY",
                     "UNKNOWN_TARGET_JOB",
                     "UNKNOWN_EXCLUDED_DRIVER",
                 ]
