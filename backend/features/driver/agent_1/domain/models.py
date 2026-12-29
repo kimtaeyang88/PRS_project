@@ -80,7 +80,8 @@ class TravelRules:
     pm_start: int = 780
     pm_end: int = 1140
     contactless_intake_deadline: int = 1140
-    min_gap_minutes: int = 0
+    # ③과 맞춘 임시 여유. 앞 업무가 끝난 뒤 한 번만 더하며 0분으로도 비교할 수 있다.
+    min_gap_minutes: int = 10
     min_start_gap_minutes: int = 0
     full_lot_buffer_minutes: int = 10
     contactless_release_lead_minutes: int = 30
@@ -95,8 +96,8 @@ class TravelRules:
     yard_shuttle_t2: int = 35
     yard_enabled: bool = True
     before_board: int = 0
-    after_board: int = 0
-    allow_special: bool = False
+    after_board: int = 10  # 터미널 간 셔틀 하차 후 약속 장소까지 도보
+    allow_special: bool = True  # 국제업무단지 종착편도 T1에 정차한다.
     return_home: bool = True
     congested: bool = False
 
@@ -166,7 +167,7 @@ class TravelRules:
 
 @dataclass(frozen=True, slots=True)
 class Timetable:
-    """터미널 간 출발표. 일반편과 (급) 표시 편은 분리해 보관한다."""
+    """터미널 간 출발표. 국제업무단지 종착편은 제외 비교를 위해 따로 보관한다."""
 
     t1_t2: tuple[int, ...]
     t2_t1: tuple[int, ...]
@@ -187,7 +188,7 @@ class CompanyTrip(NamedTuple):
 
 
 class Move(NamedTuple):
-    """업무 사이 이동. 회사차를 타면 해당 편의 운행 번호를 seat에 남긴다."""
+    """arrive는 도보까지 마친 시각이다. 회사차를 타면 해당 운행 번호를 seat에 남긴다."""
 
     origin: str
     destination: str

@@ -91,9 +91,9 @@ class RosterTest(TestCase):
             team_scenario([], work_date=DAY, roster=self.people, company_runs=runs)
 
     def test_개인_간격은_해당_기사의_경로만_바꾼다(self):
-        jobs = [appointment("I", 9), appointment("O", 9, 40, Leg.RELEASE)]
+        jobs = [appointment("I", 9), appointment("O", 9, 47, Leg.RELEASE)]
         basic = report(jobs, self.people)
-        slower = report(jobs, self.people, profiles={"D01": {"min_gap_minutes": 4}})
+        slower = report(jobs, self.people, profiles={"D01": {"min_gap_minutes": 11}})
         self.assertEqual(basic["forecast"], slower["forecast"])
         self.assertTrue(basic["roster"]["basic"]["complete"])
         self.assertEqual(len(slower["roster"]["basic"]["unassigned"]), 1)

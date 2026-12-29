@@ -43,6 +43,8 @@ class DummyLoaderTest(TestCase):
         self.assertIs(case.jobs[0].leg, Leg.INTAKE)
         self.assertIs(case.jobs[0].terminal, Terminal.T1)
         self.assertIs(case.jobs[0].handover, Handover.FACE_TO_FACE)
+        if case.drivers is None:
+            self.fail("출근표가 누락됐습니다")
         self.assertEqual(case.drivers[0].shift, "FULL")
         self.assertEqual(case.jobs[0].minute, 540)
 

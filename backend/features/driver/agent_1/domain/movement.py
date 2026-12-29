@@ -109,14 +109,13 @@ def reposition(
         departures = tuple(sorted((*departures, *timetable.marked_t2_t1)))
     i = bisect_left(departures, ready + rules.before_board)
     if i == len(departures):
-        return "탑승할 일반편 없음"
+        return "탑승할 셔틀 없음"
     departure = departures[i]
     minutes = timetable.offsets[0 if from_t1 else 1]
+    # 정류장 도착과 고객을 만날 수 있는 시각을 구분한다.
     arrival = departure + minutes + rules.after_board
     if arrival > due:
-        return (
-            f"{clock(departure)} 출발 → {clock(arrival)} 도착, {arrival - due}분 부족"
-        )
+        return f"{clock(departure)} 출발 → {clock(arrival)} 약속 장소 도착, {arrival - due}분 부족"
     return Move(
         origin,
         destination,

@@ -26,8 +26,25 @@ class DayAheadTest(TestCase):
     def test_기존_동시점유와_전날_경로의_차이를_확인한다(self):
         old = forecast_headcount(self.jobs, PlanningRules())
         self.assertEqual((old.need_min, old.need_max), (1, 2))
-        self.assertEqual(demand(self.jobs, min_gap_minutes=10)["need_min"], 2)
-        self.assertEqual(demand(self.jobs)["need_min"], 1)
+        self.assertEqual(demand(self.jobs)["need_min"], 2)
+        self.assertEqual(demand(self.jobs, min_gap_minutes=0)["need_min"], 1)
+
+    def test_인도_후_10분_여유를_예측과_명단에_같이_적용한다(self):
+        release = appointment("O", 9, leg=Leg.RELEASE)
+        for minute, count in ((5, 2), (9, 2), (10, 1)):
+            with self.subTest(minute=minute):
+                jobs = [release, appointment("I", 9, minute)]
+                result = report(jobs, self.people)
+                forecast = result["forecast"]
+                self.assertEqual(forecast["rules"]["min_gap_minutes"], 10)
+                self.assertEqual(forecast["need_min"], count)
+                self.assertEqual(forecast["need_max"], count)
+                for plan in result["roster"].values():
+                    self.assertEqual(plan["complete"], count == 1)
+        jobs = [release, appointment("I", 9, 5)]
+        comparison = report(jobs, self.people, overrides={"min_gap_minutes": 0})
+        self.assertEqual(comparison["forecast"]["need_min"], 1)
+        self.assertTrue(comparison["roster"]["basic"]["complete"])
 
     def test_같은_예약으로_가능_기사_선별과_배정까지_계산한다(self):
         jobs = self.jobs[:1]
@@ -75,17 +92,20 @@ class DayAheadTest(TestCase):
 
     def test_평소_3분의_틈과_혼잡_5분의_겹침을_구분한다(self):
         jobs = [appointment("I", 9), appointment("O", 9, 40, Leg.RELEASE)]
-        result = report(jobs, self.people)
+        # 여유를 0분으로 설정해 차량 이동 시간의 차이만 비교한다.
+        result = report(jobs, self.people, overrides={"min_gap_minutes": 0})
         f = result["forecast"]
         self.assertEqual([f["need_min"], f["need_max"]], [1, 2])
         self.assertEqual(
             [p["start"] for p in f["basic"]["paths"][0]], ["09:00", "09:23"]
         )
         self.assertEqual(len(result["roster"]["buffered"]["unassigned"]), 1)
-        self.assertEqual(demand(jobs, lot_full=True)["need_min"], 2)
+        self.assertEqual(demand(jobs, lot_full=True, min_gap_minutes=0)["need_min"], 2)
         self.assertEqual(demand(jobs, min_gap_minutes=3)["need_min"], 1)
         self.assertEqual(demand(jobs, min_gap_minutes=4)["need_min"], 2)
-        self.assertEqual(demand(jobs, min_start_gap_minutes=24)["need_min"], 2)
+        self.assertEqual(
+            demand(jobs, min_gap_minutes=0, min_start_gap_minutes=24)["need_min"], 2
+        )
 
     def test_처리_불가능한_조건에는_총인원을_제시하지_않는다(self):
         for job, reason in (
@@ -116,12 +136,8 @@ class DayAheadTest(TestCase):
         self.assertTrue(result["roster"]["basic"]["complete"])
         with self.assertRaises(ValueError):
             read_rules(config, TravelRules(), personal=True)
-        for args in (
-            {"am_start": 660},
-            {"am_end": 781},
-            {"pm_end": 780},
-            {"pm_end": 1441},
-            {"contactless_intake_deadline": 1441},
-        ):
-            with self.subTest(args=args), self.assertRaises(ValueError):
-                TravelRules(**args)
+        self.assertRaises(ValueError, TravelRules, am_start=660)
+        self.assertRaises(ValueError, TravelRules, am_end=781)
+        self.assertRaises(ValueError, TravelRules, pm_end=780)
+        self.assertRaises(ValueError, TravelRules, pm_end=1441)
+        self.assertRaises(ValueError, TravelRules, contactless_intake_deadline=1441)
