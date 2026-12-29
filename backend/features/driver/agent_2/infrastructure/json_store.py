@@ -16,9 +16,11 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
     - DriverRepository + AssignmentRepository + DriverJobRepository 구현
     - 읽기 : 가맹점 / 날짜 열로 거르고 행을 entity로 변환
     - 오류 : 필수 파일 없음 FileNotFoundError, 시각 오프셋 없음 / 근무 구간 시작일이 work_date와 다름 / 값 오류 ValueError
+    - 오류 메시지에는 파일 이름, 열 이름, 행 식별자(id / driver_id / reservation_id)만 담고 행의 다른 값(이름, 전화번호 등)은 담지 않음
 2. 내부 헬퍼
     - _read_table : 파일 1개를 행 목록으로 읽음
-    - _need / _time / _windows : 열 값 꺼내기, 시각 변환, 근무 구간 변환
+    - _where : 오류 메시지용 위치 문구 (파일 이름 + 행 식별자)
+    - _need / _enum / _time / _windows : 열 값 꺼내기, enum 변환, 시각 변환, 근무 구간 변환
     - _driver / _availability / _job / _assignment : 행 → entity
     - _driver_row / _availability_row / _assignment_row : entity → 행 (메모리 쓰기용)
 """
@@ -26,6 +28,7 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
 import json
 from collections.abc import Sequence
 from datetime import date, datetime
+from enum import Enum
 from pathlib import Path
 
 from features.driver.agent_2.domain.availability import (
@@ -52,6 +55,16 @@ from features.driver.domain.assignment import AssignmentConflict
 
 Row = dict[str, object]
 
+DRIVERS_FILE = "drivers.json"
+AVAILABILITY_FILE = "driver_availability.json"
+JOBS_FILE = "driver_jobs.json"
+ASSIGNMENTS_FILE = "assignments.json"
+ROW_ID_COLUMNS = (
+    "id",
+    "driver_id",
+    "reservation_id",
+)  # 오류 메시지에 쓸 수 있는 행 식별 열
+
 
 def _read_table(path: Path, required: bool) -> list[Row]:
     """
@@ -61,94 +74,147 @@ def _read_table(path: Path, required: bool) -> list[Row]:
         if required:
             raise FileNotFoundError(f"필수 파일이 없습니다: {path}")
         return []
-    rows = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(
+            f"JSON 형식이 잘못되었습니다: {path.name} (줄 {error.lineno}, 열 {error.colno})"
+        ) from None
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
-        raise ValueError(f"행 목록(JSON 배열)이 아닙니다: {path}")
+        raise ValueError(f"행 목록(JSON 배열)이 아닙니다: {path.name}")
     return rows
 
 
-def _need(row: Row, column: str):
+def _where(table: str, row: Row) -> str:
     """
-    행에서 필수 열 값을 꺼냄 (없으면 ValueError)
+    오류 메시지용 위치 문구 (파일 이름 + 있으면 행 식별자만, 행의 다른 값은 담지 않음)
+    """
+    for column in ROW_ID_COLUMNS:
+        value = row.get(column)
+        if isinstance(value, str | int) and not isinstance(value, bool):
+            return f"{table} 행 {column}={value}"
+    return table
+
+
+def _need(row: Row, column: str, where: str):
+    """
+    행에서 필수 열 값을 꺼냄 (없으면 ValueError, 메시지에는 위치와 열 이름만)
     """
     if column not in row:
-        raise ValueError(f"필수 열이 없습니다: {column} ({row})")
+        raise ValueError(f"{where}: 필수 열이 없습니다: {column}")
     return row[column]
 
 
-def _time(value: object) -> datetime:
+def _enum[E: Enum](kind: type[E], value: object, where: str, column: str) -> E:
     """
-    시간대 오프셋이 있는 ISO 시각으로 변환 (오프셋이 없으면 ValueError)
+    열 값을 enum으로 변환 (알 수 없는 값이면 ValueError, 메시지에는 값을 담지 않음)
+    """
+    try:
+        return kind(value)
+    except ValueError:
+        raise ValueError(f"{where}: {column} 값이 올바르지 않습니다") from None
+
+
+def _time(value: object, where: str, column: str) -> datetime:
+    """
+    시간대 오프셋이 있는 ISO 시각으로 변환 (오프셋이 없으면 ValueError, 메시지에는 값을 담지 않음)
     """
     if not isinstance(value, str):
-        raise ValueError(f"시각이 문자열이 아닙니다: {value!r}")
-    parsed = datetime.fromisoformat(value)
+        raise ValueError(f"{where}: {column}이 문자열 시각이 아닙니다")
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"{where}: {column}의 시각 형식이 잘못되었습니다") from None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise ValueError(f"시간대 오프셋이 없는 시각입니다: {value}")
+        raise ValueError(f"{where}: {column}에 시간대 오프셋이 없습니다")
     return parsed
 
 
-def _windows(value: object, work_date: date) -> tuple[WorkWindow, ...]:
+def _windows(value: object, work_date: date, where: str) -> tuple[WorkWindow, ...]:
     """
     work_windows 열([{start, end}])을 검증한 뒤 병합한 근무 구간으로 변환 (열이 없으면 빈 튜플)
     """
     if value is None:
         return ()
     if not isinstance(value, list):
-        raise ValueError(f"work_windows는 목록이어야 합니다: {value!r}")
+        raise ValueError(f"{where}: work_windows는 목록이어야 합니다")
     windows = []
     for item in value:
         if not isinstance(item, dict):
-            raise ValueError(f"근무 구간이 객체가 아닙니다: {item!r}")
-        windows.append(
-            WorkWindow(_time(_need(item, "start")), _time(_need(item, "end")))
-        )
-    validate_work_date(windows, work_date)
+            raise ValueError(f"{where}: work_windows의 구간이 객체가 아닙니다")
+        start = _time(_need(item, "start", where), where, "work_windows.start")
+        end = _time(_need(item, "end", where), where, "work_windows.end")
+        try:
+            windows.append(WorkWindow(start, end))
+        except ValueError as error:
+            raise ValueError(f"{where}: work_windows: {error}") from None
+    try:
+        validate_work_date(windows, work_date)
+    except ValueError as error:
+        raise ValueError(f"{where}: work_windows: {error}") from None
     return merge_windows(windows)
 
 
 def _driver(row: Row) -> Driver:
+    where = _where(DRIVERS_FILE, row)
     return Driver(
-        driver_id=str(_need(row, "id")),
-        name=str(_need(row, "name")),
+        driver_id=str(_need(row, "id", where)),
+        name=str(_need(row, "name", where)),
         phone=str(row.get("phone") or ""),
     )
 
 
 def _availability(row: Row) -> Agent2Availability:
-    available = _need(row, "available")
+    where = _where(AVAILABILITY_FILE, row)
+    available = _need(row, "available", where)
     if not isinstance(available, bool):
-        raise ValueError(f"available는 true / false여야 합니다: {available!r}")
-    work_date = date.fromisoformat(str(_need(row, "work_date")))
+        raise ValueError(f"{where}: available는 true / false여야 합니다")
+    work_date = date.fromisoformat(str(_need(row, "work_date", where)))
     return Agent2Availability(
-        driver_id=str(_need(row, "driver_id")),
+        driver_id=str(_need(row, "driver_id", where)),
         available=available,
-        shift=Shift(row.get("shift", Shift.ALL_DAY)),
-        work_windows=_windows(row.get("work_windows"), work_date),
+        shift=_enum(Shift, row.get("shift", Shift.ALL_DAY), where, "shift"),
+        work_windows=_windows(row.get("work_windows"), work_date, where),
     )
 
 
 def _job(row: Row) -> DriverJob:
+    where = _where(JOBS_FILE, row)
     return DriverJob(
-        reservation_id=str(_need(row, "reservation_id")),
-        leg=Leg(_need(row, "leg")),
-        terminal=Terminal(_need(row, "terminal")),
-        scheduled_at=_time(_need(row, "scheduled_at")),
-        handover=Handover(row.get("handover", Handover.FACE_TO_FACE)),
+        reservation_id=str(_need(row, "reservation_id", where)),
+        leg=_enum(Leg, _need(row, "leg", where), where, "leg"),
+        terminal=_enum(Terminal, _need(row, "terminal", where), where, "terminal"),
+        scheduled_at=_time(_need(row, "scheduled_at", where), where, "scheduled_at"),
+        handover=_enum(
+            Handover, row.get("handover", Handover.FACE_TO_FACE), where, "handover"
+        ),
     )
 
 
 def _assignment(row: Row) -> Assignment:
-    key = JobKey(str(_need(row, "reservation_id")), Leg(_need(row, "leg")))
-    interval = BusyInterval(key, _time(_need(row, "start")), _time(_need(row, "end")))
+    where = _where(ASSIGNMENTS_FILE, row)
+    leg = _enum(Leg, _need(row, "leg", where), where, "leg")
+    key = JobKey(str(_need(row, "reservation_id", where)), leg)
+    interval = BusyInterval(
+        key,
+        _time(_need(row, "start", where), where, "start"),
+        _time(_need(row, "end", where), where, "end"),
+    )
     detail = ConfirmedAssignment(
-        str(_need(row, "driver_id")), Terminal(_need(row, "terminal")), interval
+        str(_need(row, "driver_id", where)),
+        _enum(Terminal, _need(row, "terminal", where), where, "terminal"),
+        interval,
     )
     return Assignment(
-        assignment_id=str(_need(row, "id")),
+        assignment_id=str(_need(row, "id", where)),
         detail=detail,
-        assigned_by=str(_need(row, "assigned_by")),
-        status=AssignmentStatus(row.get("status", AssignmentStatus.PENDING)),
+        assigned_by=str(_need(row, "assigned_by", where)),
+        status=_enum(
+            AssignmentStatus,
+            row.get("status", AssignmentStatus.PENDING),
+            where,
+            "status",
+        ),
     )
 
 
@@ -213,10 +279,10 @@ class JsonStore:
 
     def __init__(self, folder: str | Path) -> None:
         root = Path(folder)
-        self._drivers = _read_table(root / "drivers.json", required=True)
-        self._availability = _read_table(root / "driver_availability.json", True)
-        self._jobs = _read_table(root / "driver_jobs.json", required=True)
-        self._assignments = _read_table(root / "assignments.json", required=False)
+        self._drivers = _read_table(root / DRIVERS_FILE, required=True)
+        self._availability = _read_table(root / AVAILABILITY_FILE, True)
+        self._jobs = _read_table(root / JOBS_FILE, required=True)
+        self._assignments = _read_table(root / ASSIGNMENTS_FILE, required=False)
 
     # ---- DriverRepository
     async def list_drivers(self, company_id: str) -> list[Driver]:
