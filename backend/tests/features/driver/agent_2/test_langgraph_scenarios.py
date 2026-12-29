@@ -24,10 +24,11 @@ from features.driver.agent_2.infrastructure.langgraph.graph import build_agent2_
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "driver"
 
-# 기본(S01), 근무 구간 기준(Q01), 구간 경계(E14), 자정을 넘는 구간과 전날 배정(E13b), 해제된 배정(E10)
-# 제외 기사 시나리오(E01)는 명단에 없는 제외 id(D9)가 들어 있어 따로 확인한다
+# 기본(S01), 결근·제외 기사(E01), 근무 구간 기준(Q01), 구간 경계(E14), 자정을 넘는 구간과 전날 배정(E13b), 해제된 배정(E10)
+# 명단에 없는 제외 id(D9) 시나리오(E01b)는 선별하지 않고 오류만 돌려주므로 따로 확인한다
 LOCAL_SCENARIOS = (
     "S01_basic",
+    "E01_absent_excluded",
     "Q01_work_hours",
     "E14_window_boundary",
     "E13b_cross_midnight_window",
@@ -48,11 +49,11 @@ def read_request(folder: Path) -> Agent2Request:
     )
 
 
-def run_graph(folder: Path, request: Agent2Request | None = None) -> Agent2Handoff:
-    """폴더의 JsonStore로 그래프를 실행해 넘김 데이터를 돌려준다 (요청을 안 주면 input.json 요청)."""
+def run_graph(folder: Path) -> Agent2Handoff:
+    """폴더의 JsonStore로 그래프를 실행해 넘김 데이터를 돌려준다 (input.json 요청)."""
     store = JsonStore(folder)
     graph = build_agent2_graph(store, store, store)
-    state = {"agent2_request": request or read_request(folder)}
+    state = {"agent2_request": read_request(folder)}
     return asyncio.run(graph.ainvoke(state))["agent2_handoff"]
 
 
@@ -81,7 +82,7 @@ class LocalScenarioGraphTest(TestCase):
                 self.assert_matches_expected(folder, run_graph(folder))
 
     def test_그래프_결과가_run_selection_직접_호출과_같다(self):
-        for name in (*LOCAL_SCENARIOS, "E01_absent_excluded"):
+        for name in (*LOCAL_SCENARIOS, "E01b_unknown_excluded"):
             with self.subTest(name):
                 folder = FIXTURES / name
                 store = JsonStore(folder)
@@ -91,22 +92,16 @@ class LocalScenarioGraphTest(TestCase):
 
                 self.assertEqual(run_graph(folder), direct)
 
-    def test_명단에_없는_제외_기사는_오류로_돌려주고_빼면_기대값과_같다(self):
-        # E01의 input.json은 제외 기사 D3와 기사 명단에 없는 D9를 함께 줌
-        # run_selection은 명단·근무표에 없는 제외 id를 UNKNOWN_EXCLUDED_DRIVER로 거부하므로
-        # D9가 있으면 선별하지 않고 오류만 돌려주고, D9를 빼면 expected.json 기대값과 같아야 함
-        folder = FIXTURES / "E01_absent_excluded"
-        request = read_request(folder)
-        self.assertEqual(request.excluded_driver_ids, frozenset({"D3", "D9"}))
+    def test_명단에_없는_제외_기사는_선별하지_않고_오류로_돌려준다(self):
+        # E01b의 input.json은 기사 명단·근무표에 없는 제외 id D9만 줌
+        # run_selection은 이를 UNKNOWN_EXCLUDED_DRIVER로 거부하므로 선별하지 않고 오류만 돌려줘야 함
+        folder = FIXTURES / "E01b_unknown_excluded"
+        self.assertEqual(read_request(folder).excluded_driver_ids, frozenset({"D9"}))
 
-        rejected = run_graph(folder, request)
+        rejected = run_graph(folder)
         self.assertEqual(
             [(e.code, e.ref) for e in rejected.errors],
             [(IssueCode.UNKNOWN_EXCLUDED_DRIVER, "D9")],
         )
         self.assertEqual(rejected.candidates, ())
-
-        without_d9 = Agent2Request(
-            request.company_id, request.work_date, frozenset({"D3"})
-        )
-        self.assert_matches_expected(folder, run_graph(folder, without_d9))
+        self.assertEqual(rejected.available_count, 0)
