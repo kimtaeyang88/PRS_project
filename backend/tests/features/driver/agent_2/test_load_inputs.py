@@ -1,0 +1,175 @@
+import asyncio
+from dataclasses import FrozenInstanceError
+from datetime import date, datetime, timedelta, timezone
+from unittest import TestCase
+
+from features.driver.agent_2.application.load_inputs import (
+    SelectionInputs,
+    load_selection_inputs,
+)
+from features.driver.agent_2.domain.entities import (
+    Agent2Availability,
+    Assignment,
+    AssignmentStatus,
+    BusyInterval,
+    ConfirmedAssignment,
+    Driver,
+    DriverJob,
+    JobKey,
+    Leg,
+    PlanningRules,
+    Terminal,
+)
+from features.driver.domain.service.selection import select_candidates
+
+KST = timezone(timedelta(hours=9))
+DAY = date(2027, 1, 5)
+
+
+def at(hour: int, minute: int = 0) -> datetime:
+    return datetime(2027, 1, 5, hour, minute, tzinfo=KST)
+
+
+class FakeDrivers:
+    def __init__(self, drivers, availability):
+        self._drivers = drivers
+        self._availability = availability
+        self.calls = []
+
+    async def list_drivers(self, company_id):
+        return list(self._drivers)
+
+    async def add_drivers(self, company_id, drivers):
+        raise NotImplementedError
+
+    async def list_availability(self, company_id, work_date):
+        self.calls.append((company_id, work_date))
+        return list(self._availability)
+
+    async def save_availability(self, company_id, work_date, availability):
+        raise NotImplementedError
+
+
+class FakeAssignments:
+    def __init__(self, assignments):
+        self._assignments = assignments
+        self.calls = []
+
+    async def list_by_date(self, company_id, work_date):
+        self.calls.append((company_id, work_date))
+        return list(self._assignments)
+
+    async def save_all(self, company_id, work_date, assignments):
+        raise NotImplementedError
+
+
+class FakeJobs:
+    def __init__(self, jobs):
+        self._jobs = jobs
+        self.calls = []
+
+    async def list_jobs(self, company_id, work_date):
+        self.calls.append((company_id, work_date))
+        return list(self._jobs)
+
+
+def assignment(assignment_id, driver_id, status):
+    interval = BusyInterval(
+        JobKey(f"OLD-{assignment_id}", Leg.RELEASE), at(9, 30), at(10, 30)
+    )
+    return Assignment(
+        assignment_id,
+        ConfirmedAssignment(driver_id, Terminal.T1, interval),
+        "M1",
+        status,
+    )
+
+
+JOB = DriverJob("R1", Leg.INTAKE, Terminal.T1, at(10))
+
+
+def load(drivers, assignments, jobs, excluded=()):
+    return asyncio.run(
+        load_selection_inputs(drivers, assignments, jobs, "CO1", DAY, excluded)
+    )
+
+
+class LoadSelectionInputsTest(TestCase):
+    def setUp(self):
+        self.availability = [
+            Agent2Availability("D1", True),
+            Agent2Availability("D2", True),
+        ]
+        self.drivers = FakeDrivers([Driver("D1", "기사1")], self.availability)
+        self.jobs = FakeJobs([JOB])
+
+    def test_세_저장소의_입력을_묶는다(self):
+        saved = [assignment("A1", "D1", AssignmentStatus.PENDING)]
+        inputs = load(self.drivers, FakeAssignments(saved), self.jobs, ["D9"])
+
+        self.assertEqual(inputs.jobs, (JOB,))
+        self.assertEqual(inputs.availability, tuple(self.availability))
+        self.assertEqual(inputs.confirmed, (saved[0].detail,))
+        self.assertEqual(inputs.excluded_driver_ids, frozenset({"D9"}))
+
+    def test_가맹점과_날짜를_저장소_세_곳에_넘긴다(self):
+        assignments = FakeAssignments([])
+        load(self.drivers, assignments, self.jobs)
+        expected = [("CO1", DAY)]
+        self.assertEqual(self.drivers.calls, expected)
+        self.assertEqual(assignments.calls, expected)
+        self.assertEqual(self.jobs.calls, expected)
+
+    def test_해제된_배정은_확정_일정에서_뺀다(self):
+        saved = [
+            assignment("A1", "D1", AssignmentStatus.RELEASED),
+            assignment("A2", "D2", AssignmentStatus.PENDING),
+            assignment("A3", "D3", AssignmentStatus.COMPLETED),
+        ]
+        inputs = load(self.drivers, FakeAssignments(saved), self.jobs)
+        self.assertEqual([c.driver_id for c in inputs.confirmed], ["D2", "D3"])
+
+    def test_근무표_행이_없는_기사는_입력에_없다(self):
+        # 기사 명단에는 D1·D3가 있지만 근무표 행이 있는 기사는 D1뿐
+        drivers = FakeDrivers(
+            [Driver("D1", "기사1"), Driver("D3", "기사3")],
+            [Agent2Availability("D1", True)],
+        )
+        inputs = load(drivers, FakeAssignments([]), self.jobs)
+
+        self.assertEqual([a.driver_id for a in inputs.availability], ["D1"])
+        result = select_candidates(
+            inputs.jobs, inputs.availability, PlanningRules(), inputs.confirmed
+        )
+        self.assertEqual(result.candidates[0].driver_ids, ("D1",))
+        self.assertEqual(result.available_count, 1)
+
+    def test_선별에_그대로_넘길_수_있다(self):
+        saved = [
+            assignment("A1", "D1", AssignmentStatus.RELEASED),
+            assignment("A2", "D2", AssignmentStatus.PENDING),
+        ]
+        inputs = load(self.drivers, FakeAssignments(saved), self.jobs, ["D9"])
+        result = select_candidates(
+            inputs.jobs,
+            inputs.availability,
+            PlanningRules(),
+            inputs.confirmed,
+            inputs.excluded_driver_ids,
+        )
+        # D1은 해제된 배정이라 가능, D2는 대기 배정(09:30~10:30)과 겹쳐 불가
+        self.assertEqual(result.candidates[0].driver_ids, ("D1",))
+
+    def test_제외_기사_기본값은_비어_있다(self):
+        inputs = asyncio.run(
+            load_selection_inputs(
+                self.drivers, FakeAssignments([]), self.jobs, "CO1", DAY
+            )
+        )
+        self.assertEqual(inputs.excluded_driver_ids, frozenset())
+
+    def test_값을_바꿀_수_없다(self):
+        inputs = load(self.drivers, FakeAssignments([]), self.jobs)
+        self.assertIsInstance(inputs, SelectionInputs)
+        with self.assertRaises(FrozenInstanceError):
+            inputs.jobs = ()  # type: ignore[misc]
