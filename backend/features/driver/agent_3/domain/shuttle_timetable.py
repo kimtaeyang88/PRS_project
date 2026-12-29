@@ -64,7 +64,7 @@ _DEPARTURES = {
     for terminal, times in ((Terminal.T1, _FROM_T1), (Terminal.T2, _FROM_T2))
 }
 
-# 현장 답변 : 터미널 사이를 이동하는 시간 
+# 현장 답변 : 터미널 사이를 이동하는 시간
 # 가정 : 버스를 기다리는 시간은 제외
 _RIDE = {Terminal.T1: timedelta(minutes=17), Terminal.T2: timedelta(minutes=20)}
 
