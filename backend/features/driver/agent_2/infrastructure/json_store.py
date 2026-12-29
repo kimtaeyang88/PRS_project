@@ -7,26 +7,31 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
 
 폴더 안 파일 (행 = 객체)
     - drivers.json (필수) : id, company_id, name, phone
-    - driver_availability.json (필수) : driver_id, company_id, work_date, available, shift, work_start, work_end
+    - driver_availability.json (필수) : driver_id, company_id, work_date, available, shift, work_windows
+        work_windows : [{start, end}] 시간대 오프셋 포함 ISO 시각 (없으면 빈 목록, 겹치거나 맞닿은 구간은 병합)
     - driver_jobs.json (필수) : reservation_id, company_id, work_date, leg, terminal, scheduled_at, handover
     - assignments.json (선택, 없으면 빈 테이블) : id, company_id, work_date, driver_id, reservation_id, leg, terminal, start, end, status, assigned_by
 
 1. JsonStore
     - DriverRepository + AssignmentRepository + DriverJobRepository 구현
     - 읽기 : 가맹점 / 날짜 열로 거르고 행을 entity로 변환
-    - 오류 : 필수 파일 없음 FileNotFoundError, 시각 오프셋 없음 / 값 오류 ValueError
+    - 오류 : 필수 파일 없음 FileNotFoundError, 시각 오프셋 없음 / 근무 구간 시작일이 work_date와 다름 / 값 오류 ValueError
 2. 내부 헬퍼
     - _read_table : 파일 1개를 행 목록으로 읽음
-    - _need / _time / _clock : 열 값 꺼내기와 시각 변환
+    - _need / _time / _windows : 열 값 꺼내기, 시각 변환, 근무 구간 변환
     - _driver / _availability / _job / _assignment : 행 → entity
     - _driver_row / _availability_row / _assignment_row : entity → 행 (메모리 쓰기용)
 """
 
 import json
 from collections.abc import Sequence
-from datetime import date, datetime, time
+from datetime import date, datetime
 from pathlib import Path
 
+from features.driver.agent_2.domain.availability import (
+    merge_windows,
+    validate_work_date,
+)
 from features.driver.agent_2.domain.entities import (
     Agent2Availability,
     Assignment,
@@ -41,12 +46,11 @@ from features.driver.agent_2.domain.entities import (
     Leg,
     Shift,
     Terminal,
+    WorkWindow,
 )
 from features.driver.domain.assignment import AssignmentConflict
 
 Row = dict[str, object]
-
-_CLOCK_FORMAT = "%H:%M"
 
 
 def _read_table(path: Path, required: bool) -> list[Row]:
@@ -84,15 +88,23 @@ def _time(value: object) -> datetime:
     return parsed
 
 
-def _clock(value: object) -> time | None:
+def _windows(value: object, work_date: date) -> tuple[WorkWindow, ...]:
     """
-    "HH:MM" 근무 시각으로 변환 (비어 있으면 None)
+    work_windows 열([{start, end}])을 검증한 뒤 병합한 근무 구간으로 변환 (열이 없으면 빈 튜플)
     """
     if value is None:
-        return None
-    if not isinstance(value, str):
-        raise ValueError(f"근무 시각이 문자열이 아닙니다: {value!r}")
-    return time.fromisoformat(value)
+        return ()
+    if not isinstance(value, list):
+        raise ValueError(f"work_windows는 목록이어야 합니다: {value!r}")
+    windows = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError(f"근무 구간이 객체가 아닙니다: {item!r}")
+        windows.append(
+            WorkWindow(_time(_need(item, "start")), _time(_need(item, "end")))
+        )
+    validate_work_date(windows, work_date)
+    return merge_windows(windows)
 
 
 def _driver(row: Row) -> Driver:
@@ -107,12 +119,12 @@ def _availability(row: Row) -> Agent2Availability:
     available = _need(row, "available")
     if not isinstance(available, bool):
         raise ValueError(f"available는 true / false여야 합니다: {available!r}")
+    work_date = date.fromisoformat(str(_need(row, "work_date")))
     return Agent2Availability(
         driver_id=str(_need(row, "driver_id")),
         available=available,
         shift=Shift(row.get("shift", Shift.ALL_DAY)),
-        work_start=_clock(row.get("work_start")),
-        work_end=_clock(row.get("work_end")),
+        work_windows=_windows(row.get("work_windows"), work_date),
     )
 
 
@@ -152,16 +164,16 @@ def _driver_row(company_id: str, driver: Driver) -> Row:
 def _availability_row(
     company_id: str, work_date: date, availability: DriverAvailability
 ) -> Row:
-    start = getattr(availability, "work_start", None)
-    end = getattr(availability, "work_end", None)
+    windows = getattr(availability, "work_windows", ())
     return {
         "driver_id": availability.driver_id,
         "company_id": company_id,
         "work_date": work_date.isoformat(),
         "available": availability.available,
         "shift": availability.shift.value,
-        "work_start": start.strftime(_CLOCK_FORMAT) if start else None,
-        "work_end": end.strftime(_CLOCK_FORMAT) if end else None,
+        "work_windows": [
+            {"start": w.start.isoformat(), "end": w.end.isoformat()} for w in windows
+        ],
     }
 
 

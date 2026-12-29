@@ -1,7 +1,7 @@
 import asyncio
 import json
 import tempfile
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import TestCase
 
@@ -19,6 +19,7 @@ from features.driver.agent_2.domain.entities import (
     Leg,
     Shift,
     Terminal,
+    WorkWindow,
 )
 from features.driver.agent_2.infrastructure.json_store import JsonStore
 from features.driver.domain.assignment import AssignmentConflict
@@ -39,8 +40,9 @@ AVAILABILITY = [
         "work_date": "2027-01-05",
         "available": True,
         "shift": "MORNING",
-        "work_start": "05:00",
-        "work_end": "11:00",
+        "work_windows": [
+            {"start": "2027-01-05T05:00:00+09:00", "end": "2027-01-05T11:00:00+09:00"}
+        ],
     },
     {
         "driver_id": "D2",
@@ -48,8 +50,9 @@ AVAILABILITY = [
         "work_date": "2027-01-05",
         "available": False,
         "shift": "ALL_DAY",
-        "work_start": "05:00",
-        "work_end": "19:00",
+        "work_windows": [
+            {"start": "2027-01-05T05:00:00+09:00", "end": "2027-01-05T19:00:00+09:00"}
+        ],
     },
     {
         "driver_id": "D3",
@@ -57,8 +60,9 @@ AVAILABILITY = [
         "work_date": "2027-01-06",
         "available": True,
         "shift": "ALL_DAY",
-        "work_start": "05:00",
-        "work_end": "19:00",
+        "work_windows": [
+            {"start": "2027-01-06T05:00:00+09:00", "end": "2027-01-06T19:00:00+09:00"}
+        ],
     },
     {
         "driver_id": "D9",
@@ -66,8 +70,9 @@ AVAILABILITY = [
         "work_date": "2027-01-05",
         "available": True,
         "shift": "ALL_DAY",
-        "work_start": "05:00",
-        "work_end": "19:00",
+        "work_windows": [
+            {"start": "2027-01-05T05:00:00+09:00", "end": "2027-01-05T19:00:00+09:00"}
+        ],
     },
 ]
 JOBS = [
@@ -153,6 +158,10 @@ ASSIGNMENTS = [
 REQUIRED_FILES = ("drivers.json", "driver_availability.json", "driver_jobs.json")
 
 
+def win(start_hour: int, end_hour: int, day: date = DAY) -> WorkWindow:
+    return WorkWindow(at(start_hour, 0, day), at(end_hour, 0, day))
+
+
 def run(coro):
     return asyncio.run(coro)
 
@@ -207,13 +216,13 @@ class ReadTest(JsonStoreTestCase):
         )
         self.assertEqual(run(JsonStore(self.dir).list_drivers("CO3")), [])
 
-    def test_근무표는_가맹점과_날짜로_거르고_근무_시간을_담는다(self):
+    def test_근무표는_가맹점과_날짜로_거르고_근무_구간을_담는다(self):
         rows = run(JsonStore(self.dir).list_availability("CO1", DAY))
         self.assertEqual(
             rows,
             [
-                Agent2Availability("D1", True, Shift.MORNING, time(5, 0), time(11, 0)),
-                Agent2Availability("D2", False, Shift.ALL_DAY, time(5, 0), time(19, 0)),
+                Agent2Availability("D1", True, Shift.MORNING, (win(5, 11),)),
+                Agent2Availability("D2", False, Shift.ALL_DAY, (win(5, 19),)),
             ],
         )
         self.assertTrue(all(isinstance(r, Agent2Availability) for r in rows))
@@ -223,7 +232,7 @@ class ReadTest(JsonStoreTestCase):
             run(JsonStore(self.dir).list_availability("CO1", date(2027, 2, 1))), []
         )
 
-    def test_근무_시간과_shift가_없으면_기본값이다(self):
+    def test_근무_구간과_shift가_없으면_기본값이다(self):
         self.write(
             "driver_availability.json",
             [
@@ -236,7 +245,72 @@ class ReadTest(JsonStoreTestCase):
             ],
         )
         (row,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
-        self.assertEqual(row, Agent2Availability("D1", True, Shift.ALL_DAY, None, None))
+        self.assertEqual(row, Agent2Availability("D1", True, Shift.ALL_DAY, ()))
+
+    def test_옛_work_start_work_end_열은_읽지_않는다(self):
+        row = {k: v for k, v in AVAILABILITY[0].items() if k != "work_windows"}
+        self.write(
+            "driver_availability.json",
+            [{**row, "work_start": "05:00", "work_end": "11:00"}],
+        )
+        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        self.assertEqual(found.work_windows, ())
+
+    def test_근무_구간은_병합해_시작_순으로_읽는다(self):
+        def w(start, end):
+            return {
+                "start": f"2027-01-05T{start}:00+09:00",
+                "end": f"2027-01-05T{end}:00+09:00",
+            }
+
+        windows = [
+            w("14:00", "16:00"),
+            w("05:00", "08:00"),
+            w("08:00", "09:00"),
+            w("07:00", "08:30"),
+        ]
+        self.write(
+            "driver_availability.json",
+            [{**AVAILABILITY[0], "work_windows": windows}],
+        )
+        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        self.assertEqual(found.work_windows, (win(5, 9), win(14, 16)))
+
+    def test_자정을_넘는_구간은_시작일의_근무로_읽는다(self):
+        night = {
+            "start": "2027-01-05T22:00:00+09:00",
+            "end": "2027-01-06T02:00:00+09:00",
+        }
+        self.write(
+            "driver_availability.json",
+            [{**AVAILABILITY[0], "work_windows": [night]}],
+        )
+        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        self.assertEqual(
+            found.work_windows,
+            (WorkWindow(at(22), at(2, 0, OTHER_DAY)),),
+        )
+
+    def test_다른_시간대_표기도_한국_날짜로_근무일을_판단한다(self):
+        # 2027-01-04T20:00Z = 2027-01-05 05:00 KST
+        utc = {
+            "start": "2027-01-04T20:00:00+00:00",
+            "end": "2027-01-05T02:00:00+00:00",
+        }
+        self.write(
+            "driver_availability.json",
+            [{**AVAILABILITY[0], "work_windows": [utc]}],
+        )
+        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        self.assertEqual(found.work_windows[0].start, at(5))
+
+    def test_근무_구간이_빈_목록이면_구간_없음이다(self):
+        self.write(
+            "driver_availability.json",
+            [{**AVAILABILITY[0], "work_windows": []}],
+        )
+        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        self.assertEqual(found.work_windows, ())
 
     def test_작업은_가맹점과_날짜로_거르고_변환한다(self):
         jobs = run(JsonStore(self.dir).list_jobs("CO1", DAY))
@@ -355,12 +429,44 @@ class ErrorTest(JsonStoreTestCase):
                 with self.assertRaises(ValueError):
                     run(getattr(JsonStore(self.dir), method)("CO1", DAY))
 
-    def test_잘못된_근무_시각과_출근_값은_거부한다(self):
-        for column, value in (("work_start", "아침"), ("available", "false")):
-            with self.subTest(column=column):
+    def test_잘못된_출근_값은_거부한다(self):
+        self.write(
+            "driver_availability.json", [{**AVAILABILITY[0], "available": "false"}]
+        )
+        with self.assertRaises(ValueError):
+            run(JsonStore(self.dir).list_availability("CO1", DAY))
+
+    def test_잘못된_근무_구간은_거부한다(self):
+        good = {
+            "start": "2027-01-05T05:00:00+09:00",
+            "end": "2027-01-05T11:00:00+09:00",
+        }
+        cases = {
+            "시간대 없음": [{**good, "start": "2027-01-05T05:00:00"}],
+            "시작이 종료와 같음": [{**good, "end": good["start"]}],
+            "시작이 종료보다 늦음": [{"start": good["end"], "end": good["start"]}],
+            "시작일이 근무일과 다름": [
+                {
+                    "start": "2027-01-06T05:00:00+09:00",
+                    "end": "2027-01-06T11:00:00+09:00",
+                }
+            ],
+            "KST로 바꾸면 다음 날(UTC 05일 20시 = KST 06일 05시)": [
+                {
+                    "start": "2027-01-05T20:00:00+00:00",
+                    "end": "2027-01-05T23:00:00+00:00",
+                }
+            ],
+            "시작 열 없음": [{"end": good["end"]}],
+            "구간이 객체가 아님": ["05:00"],
+            "목록이 아님": {"start": good["start"], "end": good["end"]},
+            "근무 시각이 문자열이 아님": [{"start": 5, "end": 11}],
+        }
+        for name, windows in cases.items():
+            with self.subTest(name=name):
                 self.write(
                     "driver_availability.json",
-                    [{**AVAILABILITY[0], column: value}],
+                    [{**AVAILABILITY[0], "work_windows": windows}],
                 )
                 with self.assertRaises(ValueError):
                     run(JsonStore(self.dir).list_availability("CO1", DAY))
@@ -411,9 +517,7 @@ class MemoryWriteTest(JsonStoreTestCase):
                 "CO1",
                 DAY,
                 [
-                    Agent2Availability(
-                        "D5", True, Shift.AFTERNOON, time(13, 0), time(19, 0)
-                    ),
+                    Agent2Availability("D5", True, Shift.AFTERNOON, (win(13, 19),)),
                     DriverAvailability("D6", False),
                 ],
             )
@@ -421,10 +525,8 @@ class MemoryWriteTest(JsonStoreTestCase):
         self.assertEqual(
             run(store.list_availability("CO1", DAY)),
             [
-                Agent2Availability(
-                    "D5", True, Shift.AFTERNOON, time(13, 0), time(19, 0)
-                ),
-                Agent2Availability("D6", False, Shift.ALL_DAY, None, None),
+                Agent2Availability("D5", True, Shift.AFTERNOON, (win(13, 19),)),
+                Agent2Availability("D6", False, Shift.ALL_DAY, ()),
             ],
         )
         self.assertEqual(
