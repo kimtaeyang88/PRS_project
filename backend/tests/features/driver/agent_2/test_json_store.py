@@ -804,6 +804,29 @@ class MemoryWriteTest(JsonStoreTestCase):
         )
         self.assertEqual(self.snapshot(), before)
 
+    def test_같은_번호를_다시_저장하면_행을_늘리지_않고_상태만_갱신한다(self):
+        store = JsonStore(self.dir)
+        before = len(store._assignments)
+        run(store.save_all("CO1", DAY, [assignment("A3", "R1")]))
+        self.assertEqual(len(store._assignments), before + 1)
+
+        done = assignment("A3", "R1", status=AssignmentStatus.COMPLETED)
+        run(store.save_all("CO1", DAY, [done]))
+        self.assertEqual(len(store._assignments), before + 1)
+        self.assertEqual([r["id"] for r in store._assignments].count("A3"), 1)
+        saved = run(store.list_by_date("CO1", DAY))
+        self.assertEqual([a.assignment_id for a in saved], ["A1", "A3"])
+        self.assertEqual(saved[1].status, AssignmentStatus.COMPLETED)
+
+        run(
+            store.save_all(
+                "CO1", DAY, [assignment("A3", "R1", status=AssignmentStatus.RELEASED)]
+            )
+        )
+        self.assertEqual(len(store._assignments), before + 1)
+        saved = {a.assignment_id: a for a in run(store.list_by_date("CO1", DAY))}
+        self.assertEqual(saved["A3"].status, AssignmentStatus.RELEASED)
+
     def test_해제되지_않은_같은_작업이_있으면_충돌이고_아무것도_저장하지_않는다(self):
         store = JsonStore(self.dir)
         run(store.save_all("CO1", DAY, [assignment("A3", "R1")]))
