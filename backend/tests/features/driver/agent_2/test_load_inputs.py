@@ -199,9 +199,16 @@ class LoadSelectionInputsTest(TestCase):
             AssignmentStatus.PENDING,
         )
         job = DriverJob("R1", Leg.INTAKE, Terminal.T1, at(0, 20))
-        inputs = load(
-            self.drivers, FakeAssignments({PREV_DAY: [carried]}), FakeJobs([job])
+        # 출발 23:55가 근무 구간 안이어야 확정 일정 때문에 막히는 것만 확인할 수 있어 밤을 넘는 구간을 쓴다
+        overnight = WorkWindow(datetime(2027, 1, 4, 22, 0, tzinfo=KST), at(2))
+        drivers = FakeDrivers(
+            [],
+            [
+                Agent2Availability("D1", True, work_windows=(overnight,)),
+                Agent2Availability("D2", True, work_windows=(overnight,)),
+            ],
         )
+        inputs = load(drivers, FakeAssignments({PREV_DAY: [carried]}), FakeJobs([job]))
         result = select_candidates(
             inputs.jobs, inputs.availability, PlanningRules(), inputs.confirmed
         )
