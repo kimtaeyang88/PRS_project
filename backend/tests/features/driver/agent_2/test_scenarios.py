@@ -1,6 +1,11 @@
-"""tests/fixtures/driver 시나리오 폴더를 JsonStore로 읽어 손계산 기대값과 select_candidates 결과를 비교한다.
+"""tests/fixtures/driver 시나리오 폴더를 JsonStore로 읽어 손계산 기대값과 선별 서비스 결과를 비교한다.
 
-경로: JsonStore + input.json -> load_selection_inputs -> select_candidates
+경로: JsonStore + input.json -> run_selection(요청 검증·조회·입력 검증·선별) -> 넘김 데이터
+
+expected.json에 "errors": [{"code": "<IssueCode>", "ref": "<식별자 또는 null>"}]가 있으면 오류 시나리오로 본다.
+선별하지 않고 오류 (code, ref) 목록이 같은지, 후보·불가 작업·출근 인원이 비어 있는지 비교한다.
+expect_error.txt는 JsonStore를 만드는 단계(파일·중복 행)에서 나는 예외 이름이다.
+저장소 조회 단계의 ValueError·FileNotFoundError는 run_selection이 STORE_ERROR로 바꾸므로 errors로 기대한다.
 
 expected.json에 "known_gap": {"reason": "<사유>", "keys": [...]}가 있으면 알려진 차이로 본다.
 비교 항목은 작업 키별 후보("R01:INTAKE" 등), "unassignable", "available_count", "jobs"(작업 목록의 중복·누락)다.
@@ -13,10 +18,9 @@ from datetime import date
 from pathlib import Path
 from unittest import TestCase, skipUnless
 
-from features.driver.agent_2.application.load_inputs import load_selection_inputs
-from features.driver.agent_2.domain.entities import PlanningRules
+from features.driver.agent_2.application.select_service import run_selection
+from features.driver.agent_2.domain.handoff import Agent2Handoff, Agent2Request
 from features.driver.agent_2.infrastructure.json_store import JsonStore
-from features.driver.domain.service.selection import select_candidates
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "driver"
 
@@ -27,7 +31,7 @@ def key_text(key) -> str:
     return f"{key.reservation_id}:{key.leg}"
 
 
-def compare(expected: dict, result) -> dict[str, str]:
+def compare(expected: dict, result: Agent2Handoff) -> dict[str, str]:
     """기대와 실제의 차이를 비교 항목별 문장으로 모아 돌려준다 (같으면 빈 사전).
 
     항목 이름: 작업 키("R01:INTAKE"), "jobs"(작업 목록), "unassignable", "available_count"
@@ -62,6 +66,18 @@ def compare(expected: dict, result) -> dict[str, str]:
     return diffs
 
 
+def compare_errors(expected: dict, result: Agent2Handoff) -> list[str]:
+    """오류 시나리오: 오류 (code, ref) 목록과 '선별하지 않음'을 확인해 어긋난 내용을 문장으로 돌려준다."""
+    problems = []
+    wanted = [(e["code"], e["ref"]) for e in expected["errors"]]
+    actual = [(str(e.code), e.ref) for e in result.errors]
+    if actual != wanted:
+        problems.append(f"오류: 기대 {wanted} / 실제 {actual}")
+    if result.candidates or result.unassignable_keys or result.available_count:
+        problems.append("오류가 있는데 선별 결과가 비어 있지 않습니다")
+    return problems
+
+
 def check_known_gap(name: str, gap: dict, expected: dict, diffs: dict[str, str]):
     """알려진 차이: keys 항목은 달라야 하고, 나머지 항목은 같아야 한다. 어긋난 내용을 문장으로 돌려준다."""
     keys = set(gap["keys"])
@@ -84,27 +100,16 @@ def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def run_scenario(folder: Path):
-    """폴더의 저장소와 input.json으로 선별 결과를 만든다."""
+def run_scenario(folder: Path) -> Agent2Handoff:
+    """폴더의 저장소와 input.json 요청으로 선별 서비스를 실행해 넘김 데이터를 만든다."""
     store = JsonStore(folder)
     given = read_json(folder / "input.json")
-    inputs = asyncio.run(
-        load_selection_inputs(
-            store,
-            store,
-            store,
-            given["company_id"],
-            date.fromisoformat(given["work_date"]),
-            given["excluded_driver_ids"],
-        )
+    request = Agent2Request(
+        given["company_id"],
+        date.fromisoformat(given["work_date"]),
+        frozenset(given["excluded_driver_ids"]),
     )
-    return select_candidates(
-        inputs.jobs,
-        inputs.availability,
-        PlanningRules(),
-        inputs.confirmed,
-        inputs.excluded_driver_ids,
-    )
+    return asyncio.run(run_selection(request, store, store, store))
 
 
 @skipUnless(FIXTURES.is_dir(), "tests/fixtures/driver 폴더가 없어 건너뜀")
@@ -122,7 +127,15 @@ class ScenarioTest(TestCase):
                 expected_file = folder / "expected.json"
                 self.assertTrue(expected_file.exists(), "expected.json 이 없습니다")
                 expected = read_json(expected_file)
-                diffs = compare(expected, run_scenario(folder))
+                result = run_scenario(folder)
+                if "errors" in expected:
+                    problems = compare_errors(expected, result)
+                    if problems:
+                        self.fail(f"{folder.name}\n" + "\n".join(problems))
+                    continue
+
+                self.assertTrue(result.ok, f"{folder.name}: 입력 오류 {result.errors}")
+                diffs = compare(expected, result)
                 gap = expected.get("known_gap")
                 if gap:
                     problems = check_known_gap(folder.name, gap, expected, diffs)
