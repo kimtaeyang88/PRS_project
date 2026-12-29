@@ -3,10 +3,12 @@ from datetime import datetime
 from unittest import TestCase
 
 from features.driver.agent_3.domain.ai_adjustment import (
+    AiStatus,
     adjustable_part,
     apply_ai_choices,
     can_adjust,
     can_retry,
+    compare_plans,
 )
 from features.driver.agent_3.domain.chain_assignment import chain_unassigned
 from features.driver.agent_3.domain.travel_times import FieldRules
@@ -77,6 +79,8 @@ class AiAdjustmentTest(TestCase):
             if r.assignment.interval.job_key == self.late
         )
         self.assertEqual(late.assignment.driver_id, "D1")
+        self.assertIs(compare_plans(self.plan, changed), AiStatus.ADJUSTED)
+        self.assertIs(compare_plans(self.plan, self.apply()), AiStatus.KEPT)
         self.assertIs(late.reason, AssignReason.AI_ADJUSTED)
         self.assertEqual(changed.chains, self.plan.chains)
         self.assertEqual(len(changed.recommendations), 3)
