@@ -87,12 +87,18 @@ def replace_driver(
 
     key = assignment.detail.interval.job_key
     job = next(j for j in jobs if j.key == key)
-    shift = next(d.shift for d in drivers if d.driver_id == driver_id)
+    driver = next(d for d in drivers if d.driver_id == driver_id)
     schedule = [
         a.detail for a in assignments if a.is_active and a.detail.driver_id == driver_id
     ]
 
-    interval = available_intervals(job, shift, schedule, rules)[0]
+    # 공통 entity 병합 전 임시 방식: 근무 구간은 확장 근무표(work_windows)에만 있어 속성이 있을 때만 사용
+    windows = getattr(driver, "work_windows", None) or None
+    options = available_intervals(job, driver.shift, schedule, rules, windows)
+    if not options:
+        # 가능 기사 확인과 시간 계산이 어긋난 경우 (이전 배정은 해제하지 않음)
+        raise InvalidPlan(["이 시간에 갈 수 없는 기사입니다. 다른 기사를 골라 주세요"])
+    interval = options[0]
     assignment.release()
     return Assignment(
         new_assignment_id,

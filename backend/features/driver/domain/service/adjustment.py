@@ -69,6 +69,8 @@ def change_drivers(
     """
     driver_ids = {c.job_key: c.driver_ids for c in candidates}
     shifts = {d.driver_id: d.shift for d in drivers}
+    # 공통 entity 병합 전 임시 방식: 근무 구간은 확장 근무표(work_windows)에만 있어 속성이 있을 때만 사용
+    windows = {d.driver_id: getattr(d, "work_windows", None) or None for d in drivers}
     schedules = {
         d.driver_id: [c for c in confirmed if c.driver_id == d.driver_id]
         for d in drivers
@@ -100,7 +102,7 @@ def change_drivers(
             continue
 
         options = available_intervals(
-            job, shifts[driver_id], schedules[driver_id], rules
+            job, shifts[driver_id], schedules[driver_id], rules, windows[driver_id]
         )
         if not options:
             problems.append(f"{_name(job.key)} : {driver_id} 기사의 다른 일정과 겹침")
@@ -150,7 +152,9 @@ def check_plan(
                 for a in (*confirmed, *planned)
                 if a is not assignment and a.driver_id == driver.driver_id
             ]
-            options = available_intervals(job, driver.shift, others, rules)
+            # 공통 entity 병합 전 임시 방식: 근무 구간 속성이 있을 때만 사용
+            windows = getattr(driver, "work_windows", None) or None
+            options = available_intervals(job, driver.shift, others, rules, windows)
             if assignment.terminal is not job.terminal or (
                 assignment.interval not in options
             ):

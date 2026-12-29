@@ -8,11 +8,27 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
-from features.driver.domain.driver import DriverAvailability
-from features.driver.domain.enums import Handover, Leg, Shift, Terminal
-from features.driver.domain.job import DriverJob
+from features.driver.domain.assignment import Assignment
+from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
+from features.driver.domain.enums import AssignReason, Handover, Leg, Shift, Terminal
+from features.driver.domain.job import DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
-from features.driver.domain.service.assignment import recommend_assignments
+from features.driver.domain.service.adjustment import (
+    DriverChoice,
+    InvalidPlan,
+    change_drivers,
+    check_plan,
+)
+from features.driver.domain.service.assignment import (
+    AssignmentPlan,
+    RecommendedAssignment,
+    recommend_assignments,
+)
+from features.driver.domain.service.replacement import (
+    find_all_replacements,
+    replace_driver,
+)
+from features.driver.domain.service.schedule import possible_intervals
 from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))
@@ -93,3 +109,121 @@ class RecommendInsideWindowTest(TestCase):
         self.assertEqual(
             [r.assignment.interval.start for r in plan.recommendations], [at(13)]
         )
+
+
+A = JobKey("A", Leg.INTAKE)
+
+
+class AdjustmentInsideWindowTest(TestCase):
+    """기사를 바꾸거나 승인 직전에 확인할 때도 근무 구간으로 판정한다.
+
+    D1은 shift가 오전이지만 구간은 13~19시, D2는 shift가 종일이고 구간은 13~19시다.
+    12:40 비대면 입고 A의 출발 후보는 12:15부터이고 구간 안 첫 후보는 13:00이다.
+    """
+
+    def setUp(self):
+        self.rules = PlanningRules()
+        self.job = contactless_intake("A", at(12, 40))
+        self.drivers = [
+            roster("D1", Shift.MORNING, (at(13), at(19))),
+            roster("D2", Shift.ALL_DAY, (at(13), at(19))),
+        ]
+        self.candidates = select_candidates(
+            [self.job], self.drivers, self.rules
+        ).candidates
+
+    def plan_of(self, driver_id, start):
+        interval = next(
+            i for i in possible_intervals(self.job, self.rules) if i.start == start
+        )
+        assignment = ConfirmedAssignment(driver_id, self.job.terminal, interval)
+        recommended = RecommendedAssignment(assignment, None, AssignReason.LIST_ORDER)
+        return AssignmentPlan((recommended,), ())
+
+    def test_changed_driver_departs_inside_window(self):
+        plan = self.plan_of("D1", at(13))
+        for driver_id in ("D1", "D2"):
+            with self.subTest(driver_id):
+                changed = change_drivers(
+                    plan,
+                    [DriverChoice(A, driver_id)],
+                    AssignReason.MANAGER_SELECTED,
+                    [self.job],
+                    self.candidates,
+                    self.drivers,
+                    self.rules,
+                    (),
+                )
+                self.assertEqual(
+                    [r.assignment.interval.start for r in changed.recommendations],
+                    [at(13)],
+                )
+
+    def test_check_plan_accepts_departure_inside_window(self):
+        # shift만 보면 갈 수 없는 D1도 구간 안인 13:00 출발이면 승인할 수 있다.
+        for driver_id in ("D1", "D2"):
+            with self.subTest(driver_id):
+                plan = self.plan_of(driver_id, at(13))
+                check_plan(plan, [self.job], self.drivers, self.rules, ())
+
+    def test_check_plan_rejects_departure_before_window(self):
+        # 12:15 출발은 D2의 shift(종일)로는 통과하지만 근무 구간(13시 시작) 밖이다.
+        plan = self.plan_of("D2", at(12, 15))
+        with self.assertRaises(InvalidPlan):
+            check_plan(plan, [self.job], self.drivers, self.rules, ())
+
+
+class ReplacementInsideWindowTest(TestCase):
+    """대신 갈 기사를 정할 때도 근무 구간으로 시간을 계산한다."""
+
+    def setUp(self):
+        self.rules = PlanningRules()
+        self.job = contactless_intake("A", at(12, 40))
+        # D1은 이미 12:15에 출발하는 배정을 가진 종일 기사다.
+        first = possible_intervals(self.job, self.rules)[0]
+        self.assertEqual(first.start, at(12, 15))
+        self.current = Assignment(
+            "ASG-A", ConfirmedAssignment("D1", self.job.terminal, first), "M1"
+        )
+
+    def replace(self, new_driver, *drivers):
+        return replace_driver(
+            self.current,
+            new_driver,
+            "NEW",
+            "M2",
+            [self.job],
+            [self.current],
+            [roster("D1", Shift.ALL_DAY, (at(5), at(19))), *drivers],
+            self.rules,
+        )
+
+    def test_replacement_departs_inside_window_when_shift_disagrees(self):
+        # D3는 shift가 오전이지만 구간은 13~19시라 13:00에 출발한다.
+        d3 = roster("D3", Shift.MORNING, (at(13), at(19)))
+        new = self.replace("D3", d3)
+        self.assertEqual(new.detail.interval.start, at(13))
+        self.assertFalse(self.current.is_active)
+
+    def test_find_all_replacements_uses_window(self):
+        d3 = roster("D3", Shift.MORNING, (at(13), at(19)))
+        d4 = roster("D4", Shift.ALL_DAY, (at(5), at(9)))
+        found = find_all_replacements(
+            [self.job],
+            [self.current],
+            [roster("D1", Shift.ALL_DAY, (at(5), at(19))), d3, d4],
+            self.rules,
+        )
+        # D4의 구간(5~9시)에는 후보 출발 시각(12:15~18:10)이 하나도 들지 않는다.
+        self.assertEqual(found, {"ASG-A": ("D3",)})
+
+    def test_no_interval_raises_invalid_plan_and_keeps_assignment(self):
+        # D3 행이 둘이고 첫 행의 구간(5~6시)에는 갈 수 있는 시간이 없다.
+        # 가능 기사 확인은 통과하지만 시간을 계산하면 빈 목록이 되는 입력이다.
+        rows = (
+            roster("D3", Shift.ALL_DAY, (at(5), at(6))),
+            roster("D3", Shift.ALL_DAY, (at(13), at(19))),
+        )
+        with self.assertRaises(InvalidPlan):
+            self.replace("D3", *rows)
+        self.assertTrue(self.current.is_active)
