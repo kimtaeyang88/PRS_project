@@ -54,9 +54,16 @@ def _check_request(request: Agent2Request) -> list[InputIssue]:
     """
     issues = []
     company_id = request.company_id
-    if not isinstance(company_id, str) or not company_id.strip():
+    if (
+        not isinstance(company_id, str)
+        or not company_id.strip()
+        or company_id != company_id.strip()
+    ):
         issues.append(
-            _invalid("company_id", "가맹점 식별자는 빈 값이 아닌 문자열이어야 합니다.")
+            _invalid(
+                "company_id",
+                "가맹점 식별자는 앞뒤 공백이 없는 빈 값이 아닌 문자열이어야 합니다.",
+            )
         )
 
     work_date = request.work_date
@@ -65,7 +72,7 @@ def _check_request(request: Agent2Request) -> list[InputIssue]:
         issues.append(_invalid("work_date", "근무일은 날짜(date)여야 합니다."))
 
     excluded = request.excluded_driver_ids
-    if not isinstance(excluded, frozenset | set) or not all(
+    if not isinstance(excluded, frozenset) or not all(
         isinstance(d, str) and d for d in excluded
     ):
         issues.append(
@@ -77,7 +84,7 @@ def _check_request(request: Agent2Request) -> list[InputIssue]:
 
     targets = request.target_job_keys
     if targets is not None and (
-        not isinstance(targets, frozenset | set)
+        not isinstance(targets, frozenset)
         or not targets
         or not all(isinstance(k, JobKey) for k in targets)
     ):

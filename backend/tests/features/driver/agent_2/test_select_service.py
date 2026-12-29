@@ -453,7 +453,7 @@ class RejectionTest(TestCase):
             self.assertNotIn(PHONE, error.message)
 
     def test_가맹점_식별자가_빈_값이면_거부한다(self):
-        for company_id in ("", "  ", None, 7):
+        for company_id in ("", "  ", None, 7, " CO1", "CO1 ", "\tCO1\n"):
             with self.subTest(company_id=company_id):
                 handoff, stores = run(Agent2Request(company_id, DAY))
                 self.assert_rejected(handoff, IssueCode.INVALID_REQUEST)
@@ -677,6 +677,39 @@ class HandoffTypesTest(TestCase):
         self.assertEqual(request.excluded_driver_ids, frozenset())
         self.assertIsNone(request.target_job_keys)
         self.assertIsNone(InputIssue(IssueCode.STORE_ERROR, "메시지").ref)
+
+    def test_요청이_set을_받으면_frozenset으로_바꿔_해시할_수_있다(self):
+        request = Agent2Request(
+            "CO1",
+            DAY,
+            excluded_driver_ids={"D1"},
+            target_job_keys={J1.key, J2.key},
+        )
+
+        self.assertEqual(request.excluded_driver_ids, frozenset({"D1"}))
+        self.assertIsInstance(request.excluded_driver_ids, frozenset)
+        self.assertEqual(request.target_job_keys, frozenset({J1.key, J2.key}))
+        self.assertIsInstance(request.target_job_keys, frozenset)
+        self.assertIsInstance(hash(request), int)
+        self.assertEqual(
+            request,
+            Agent2Request(
+                "CO1",
+                DAY,
+                excluded_driver_ids=frozenset({"D1"}),
+                target_job_keys=frozenset({J2.key, J1.key}),
+            ),
+        )
+
+    def test_set으로_만든_요청도_선별한다(self):
+        # D1 제외 + J1만 선별: 자기 배정 없음, D1 제외라 D2 가능, D3 근무 13시부터라 불가 → (D2)
+        request = Agent2Request(
+            "CO1", DAY, excluded_driver_ids={"D1"}, target_job_keys={J1.key}
+        )
+        handoff, _ = run(request)
+
+        self.assertTrue(handoff.ok)
+        self.assertEqual(candidates_of(handoff), {J1.key: ("D2",)})
 
     def test_오류_코드는_문자열로_비교된다(self):
         self.assertEqual(

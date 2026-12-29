@@ -49,6 +49,13 @@ class Agent2Request:
     # 당일 일부만 다시 선별할 작업 (None이면 그날 작업 전부)
     target_job_keys: frozenset[JobKey] | None = None
 
+    def __post_init__(self) -> None:
+        # set은 해시할 수 없어 요청을 해시할 때 실패하므로 frozenset으로 바꿈 (그 밖의 형식은 검증에서 거부)
+        for name in ("excluded_driver_ids", "target_job_keys"):
+            value = getattr(self, name)
+            if isinstance(value, set):
+                object.__setattr__(self, name, frozenset(value))
+
 
 @dataclass(frozen=True)
 class InputIssue:
