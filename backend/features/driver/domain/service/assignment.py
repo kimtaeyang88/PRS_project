@@ -13,10 +13,10 @@
 4. 배치 조정과 함께 쓰는 함수
     - placement_order : 고르기 어려운 작업부터 정렬
     - build_plan : 여유 시간을 계산해 추천표 완성
-5. 내부 헬퍼
-    - _Choice : 기사 1명을 골랐을 때의 조건
-    - _gap_to_nearest : 가장 가까운 일정까지의 여유 시간
-    - _choose : 가장 알맞은 기사와 이유 선택
+5. 기사를 고를 때 쓰는 함수 (agent_3에서도 사용)
+    - Choice : 기사 1명을 골랐을 때의 조건
+    - gap_to_nearest : 가장 가까운 일정까지의 여유 시간
+    - choose : 가장 알맞은 기사와 이유 선택
 """
 
 from collections.abc import Mapping, Sequence
@@ -54,7 +54,7 @@ class AssignmentPlan:
 
 
 @dataclass(frozen=True)
-class _Choice:
+class Choice:
     """
     기사 1명을 골랐을 때의 조건
     """
@@ -66,7 +66,7 @@ class _Choice:
 
 
 # 가장 가까운 일정까지의 여유 구하기
-def _gap_to_nearest(
+def gap_to_nearest(
     interval: BusyInterval, schedule: Sequence[ConfirmedAssignment]
 ) -> timedelta | None:
     """
@@ -82,7 +82,7 @@ def _gap_to_nearest(
 
 
 # 가장 알맞은 기사 고르기
-def _choose(choices: Sequence[_Choice]) -> tuple[_Choice, AssignReason]:
+def choose(choices: Sequence[Choice]) -> tuple[Choice, AssignReason]:
     """
     배정이 적은 기사 → 여유가 긴 기사 → 목록 순서로 선택
     """
@@ -140,7 +140,7 @@ def build_plan(
     recommendations = [
         RecommendedAssignment(
             assignment=a,
-            gap=_gap_to_nearest(
+            gap=gap_to_nearest(
                 a.interval, [s for s in schedules[a.driver_id] if s is not a]
             ),
             reason=reason,
@@ -191,9 +191,9 @@ def recommend_assignments(
             schedule = schedules[driver_id]
             options = available_intervals(job, shifts[driver_id], schedule, rules)
             if options:
-                gap = _gap_to_nearest(options[0], schedule)
+                gap = gap_to_nearest(options[0], schedule)
                 choices.append(
-                    _Choice(
+                    Choice(
                         driver_id=driver_id,
                         interval=options[0],
                         job_count=len(schedule),
@@ -203,7 +203,7 @@ def recommend_assignments(
         if not choices:
             unassigned.append(job.key)
             continue
-        choice, reason = _choose(choices)
+        choice, reason = choose(choices)
         assignment = ConfirmedAssignment(
             choice.driver_id, job.terminal, choice.interval
         )
