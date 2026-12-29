@@ -490,6 +490,107 @@ class ErrorTest(JsonStoreTestCase):
             JsonStore(self.dir)
 
 
+class ErrorMessageTest(JsonStoreTestCase):
+    """오류 메시지에는 파일 이름·열 이름·행 식별자만 담고 개인정보(전화번호 등)는 담지 않는다."""
+
+    SECRET = "010-1234-5678"
+
+    def message_of(self, call) -> str:
+        with self.assertRaises(ValueError) as caught:
+            call()
+        return str(caught.exception)
+
+    def test_필수_열이_없으면_파일_열_행_식별자만_알린다(self):
+        row = {"id": "D1", "company_id": "CO1", "phone": self.SECRET}
+        self.write("drivers.json", [row])
+        self.write("driver_availability.json", [])
+        message = self.message_of(lambda: run(JsonStore(self.dir).list_drivers("CO1")))
+        self.assertIn("drivers.json", message)
+        self.assertIn("name", message)
+        self.assertIn("D1", message)
+        self.assertNotIn(self.SECRET, message)
+        self.assertNotIn("company_id", message)
+
+    def test_작업_행의_오류도_전화번호를_담지_않는다(self):
+        base = {**JOBS[0], "phone": self.SECRET}
+        cases = {
+            "열 없음": {k: v for k, v in base.items() if k != "terminal"},
+            "enum 오류": {**base, "leg": "INTAKEE"},
+            "오프셋 없음": {**base, "scheduled_at": "2027-01-05T09:00:00"},
+            "형식 오류": {**base, "scheduled_at": self.SECRET},
+            "문자열 아님": {**base, "scheduled_at": {"phone": self.SECRET}},
+        }
+        for name, row in cases.items():
+            with self.subTest(name=name):
+                self.write("driver_jobs.json", [row])
+                message = self.message_of(
+                    lambda: run(JsonStore(self.dir).list_jobs("CO1", DAY))
+                )
+                self.assertIn("driver_jobs.json", message)
+                self.assertIn("R1", message)
+                self.assertNotIn(self.SECRET, message)
+
+    def test_근무표_행의_오류도_전화번호를_담지_않는다(self):
+        base = {**AVAILABILITY[0], "phone": self.SECRET}
+        windows = {
+            "start": "2027-01-05T05:00:00+09:00",
+            "end": "2027-01-05T11:00:00+09:00",
+        }
+        cases = {
+            "출근 값": {**base, "available": self.SECRET},
+            "shift": {**base, "shift": self.SECRET},
+            "구간 목록 아님": {**base, "work_windows": {"phone": self.SECRET}},
+            "구간 객체 아님": {**base, "work_windows": [self.SECRET]},
+            "구간 열 없음": {**base, "work_windows": [{"phone": self.SECRET}]},
+            "구간 시각": {**base, "work_windows": [{**windows, "start": self.SECRET}]},
+            "구간 시작일": {
+                **base,
+                "work_windows": [
+                    {
+                        "start": "2027-01-06T05:00:00+09:00",
+                        "end": "2027-01-06T11:00:00+09:00",
+                    }
+                ],
+            },
+        }
+        for name, row in cases.items():
+            with self.subTest(name=name):
+                self.write("driver_availability.json", [row])
+                message = self.message_of(
+                    lambda: run(JsonStore(self.dir).list_availability("CO1", DAY))
+                )
+                self.assertIn("driver_availability.json", message)
+                self.assertIn("D1", message)
+                self.assertNotIn(self.SECRET, message)
+
+    def test_배정_행의_오류도_전화번호를_담지_않는다(self):
+        base = {**ASSIGNMENTS[0], "phone": self.SECRET}
+        cases = {
+            "열 없음": {k: v for k, v in base.items() if k != "assigned_by"},
+            "상태": {**base, "status": self.SECRET},
+            "시각": {**base, "start": self.SECRET},
+        }
+        for name, row in cases.items():
+            with self.subTest(name=name):
+                self.write("assignments.json", [row])
+                message = self.message_of(
+                    lambda: run(JsonStore(self.dir).list_by_date("CO1", DAY))
+                )
+                self.assertIn("assignments.json", message)
+                self.assertIn("A1", message)
+                self.assertNotIn(self.SECRET, message)
+
+    def test_파일_형식_오류는_파일_이름만_알린다(self):
+        (self.dir / "drivers.json").write_text("{not json", encoding="utf-8")
+        message = self.message_of(lambda: JsonStore(self.dir))
+        self.assertIn("drivers.json", message)
+        self.write("drivers.json", [{"phone": self.SECRET}, "x"])
+        message = self.message_of(lambda: JsonStore(self.dir))
+        self.assertIn("drivers.json", message)
+        self.assertNotIn(self.SECRET, message)
+        self.assertNotIn(str(self.dir), message)
+
+
 class MemoryWriteTest(JsonStoreTestCase):
     def test_기사를_등록하되_같은_번호는_그대로_둔다(self):
         store = JsonStore(self.dir)
