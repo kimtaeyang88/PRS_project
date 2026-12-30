@@ -19,7 +19,7 @@ from features.driver.domain.enums import Traffic
 from features.driver.domain.headcount.headcount import Forecast
 from features.driver.domain.headcount.models import Timetable, TravelRules
 from features.driver.domain.ports import DriverJobRepository
-from features.driver.infrastructure.langgraph.nodes.common import field_rules
+from features.driver.infrastructure.langgraph.nodes.common import planning_rules
 from features.driver.infrastructure.langgraph.state import DispatchState
 
 
@@ -79,7 +79,7 @@ class HeadcountNodes:
             rules=travel,
             timetable=self._timetable,
         )
-        return {"rules": field_rules(request), "forecast": forecast}
+        return {"rules": planning_rules(request), "forecast": forecast}
 
     async def confirm_headcount(self, state: DispatchState) -> dict:
         """

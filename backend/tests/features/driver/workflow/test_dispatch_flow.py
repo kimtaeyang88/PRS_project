@@ -1,7 +1,7 @@
 """기사 배정 흐름: 인원 예측 → 가능 기사 선별 → 배치 추천이 한 그래프로 이어지는지 확인
 
 작은 샘플은 tests/features/driver/workflow/samples.py (코드로 만든 데이터, 가짜 저장소, AI 조정 없음).
-기준값(FieldRules 기본값, 평소 도로)으로 손계산한 값:
+기준값(PlanningRules 기본값, 평소 도로)으로 손계산한 값:
 - 출고 T1 : 준비 5 + 이동 12 = 17분 전 출발, 셔틀 복귀 30분 → 점유 47분 (09:00 약속이면 08:43~09:30)
 - 입고 T1 : 셔틀 30분 전 출발, 복귀 20분 → 점유 50분 (10:05 약속이면 09:35~10:25)
 - 앞 일정 끝(09:30)과 다음 출발(09:35)의 간격 5분 < 최소 간격 10분 → 한 기사가 둘 다 갈 수 없음
@@ -28,7 +28,7 @@ from features.driver.application.selection.handoff import IssueCode
 from features.driver.domain.enums import AssignmentStatus, Leg, Shift, Terminal, Traffic
 from features.driver.domain.job import JobKey
 from features.driver.domain.recommendation.ai_adjustment import AiStatus
-from features.driver.domain.rules import FieldRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.infrastructure.langgraph.engine import LangGraphDispatchEngine
 from features.driver.infrastructure.langgraph.recommendation.checkpoint import (
     create_serializer,
@@ -551,7 +551,7 @@ class CheckpointTest(IsolatedAsyncioTestCase):
             set(DispatchState.__annotations__) - set(values),
             {"review_decision", "stale"},
         )
-        self.assertIs(type(values["rules"]), FieldRules)
+        self.assertIs(type(values["rules"]), PlanningRules)
         self.assertIs(values["rules"].traffic, Traffic.CONGESTED)
         # 기준값은 읽은 뒤에도 같은 시간을 계산한다 (dict 키의 enum이 str로 돌아와도 조회됨)
         restored = self.round_trip(values["rules"])

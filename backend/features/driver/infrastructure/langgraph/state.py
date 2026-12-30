@@ -19,14 +19,14 @@ from features.driver.application.selection.handoff import (
 from features.driver.domain.driver import ConfirmedAssignment
 from features.driver.domain.headcount.headcount import Forecast
 from features.driver.domain.recommendation.ai_adjustment import AiStatus
-from features.driver.domain.rules import FieldRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.assignment import AssignmentPlan
 
 
 class DispatchState(TypedDict):
     request: DispatchRequest  # 흐름 시작 요청 (식별자만)
     rules: NotRequired[
-        FieldRules
+        PlanningRules
     ]  # 그날 기준값 (첫 노드가 만들고 선별과 추천이 같은 값을 씀)
     forecast: NotRequired[Forecast]  # 인원 예측 (당일 흐름은 없음)
     confirmed_headcount: NotRequired[int]  # 관리자가 확정한 인원

@@ -16,7 +16,7 @@ from dataclasses import replace
 from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import AssignReason, Transport
 from ..job import DriverJob, JobKey
-from ..rules import FieldRules
+from ..rules import PlanningRules
 from ..service.assignment import (
     AssignmentPlan,
     RecommendedAssignment,
@@ -31,7 +31,7 @@ def suggest_company_car(
     plan: AssignmentPlan,  # 현재 추천표
     jobs: Sequence[DriverJob],  # 배정할 작업
     drivers: Sequence[DriverAvailability],  # 기사 출근 정보
-    rules: FieldRules,  # 기준값
+    rules: PlanningRules,  # 기준값
     confirmed: Sequence[ConfirmedAssignment] = (),  # 이미 확정된 배정
     excluded_driver_ids: Collection[str] = (),  # 제외할 기사 (당일 결원 등)
 ) -> tuple[ConfirmedAssignment, ...]:

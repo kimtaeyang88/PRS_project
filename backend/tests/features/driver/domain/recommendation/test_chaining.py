@@ -5,7 +5,7 @@ from features.driver.domain.enums import Handover, Leg, Terminal
 from features.driver.domain.job import DriverJob
 from features.driver.domain.recommendation.chaining import find_chain
 from features.driver.domain.recommendation.shuttle_timetable import shuttle_arrival
-from features.driver.domain.rules import KST, FieldRules
+from features.driver.domain.rules import KST, PlanningRules
 
 T1, T2 = Terminal.T1, Terminal.T2
 CONTACTLESS = Handover.CONTACTLESS
@@ -25,13 +25,13 @@ def intake(time, terminal=T1, handover=Handover.FACE_TO_FACE):
 
 class ChainingTest(TestCase):
     def assert_chain(self, first, second, start, picked_up_at, end):
-        chain = find_chain(first, second, FieldRules())
+        chain = find_chain(first, second, PlanningRules())
         self.assertEqual(
             (chain.start, chain.picked_up_at, chain.end), (start, picked_up_at, end)
         )
 
     def assert_no_chain(self, first, second):
-        self.assertIsNone(find_chain(first, second, FieldRules()))
+        self.assertIsNone(find_chain(first, second, PlanningRules()))
 
     def test_same_terminal(self):
         self.assert_chain(
@@ -61,7 +61,7 @@ class ChainingTest(TestCase):
     def test_contactless_intake_returns_by_deadline(self):
         parked = intake(at(17), handover=CONTACTLESS)
         self.assertEqual(
-            find_chain(release(at(18, 30)), parked, FieldRules()).end, at(19)
+            find_chain(release(at(18, 30)), parked, PlanningRules()).end, at(19)
         )
         self.assert_no_chain(release(at(18, 31)), parked)
 
@@ -76,7 +76,9 @@ class ChainingTest(TestCase):
         )
 
     def test_airport_stay_is_limited(self):
-        self.assertIsNotNone(find_chain(release(at(9)), intake(at(10)), FieldRules()))
+        self.assertIsNotNone(
+            find_chain(release(at(9)), intake(at(10)), PlanningRules())
+        )
         self.assert_no_chain(release(at(9)), intake(at(10, 1)))
 
     def test_only_release_then_intake(self):

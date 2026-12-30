@@ -29,14 +29,14 @@ from features.driver.domain.ports import (
     DriverRepository,
 )
 from features.driver.domain.recommendation.ai_adjustment import AiStatus
-from features.driver.domain.rules import FieldRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.infrastructure.langgraph.nodes.common import rules_of
 from features.driver.infrastructure.langgraph.recommendation.nodes import (
     RecommendationNodes,
 )
 from features.driver.infrastructure.langgraph.state import DispatchState
 
-ServiceFactory = Callable[[FieldRules], RecommendationService]
+ServiceFactory = Callable[[PlanningRules], RecommendationService]
 
 
 def parse_approved(answer: object) -> tuple[JobKey, ...]:

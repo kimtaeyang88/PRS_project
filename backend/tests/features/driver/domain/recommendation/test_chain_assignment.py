@@ -6,7 +6,7 @@ from features.driver.domain.driver import ConfirmedAssignment, DriverAvailabilit
 from features.driver.domain.enums import Leg, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.recommendation.chain_assignment import chain_unassigned
-from features.driver.domain.rules import KST, FieldRules
+from features.driver.domain.rules import KST, PlanningRules
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.selection import select_candidates
 
@@ -23,7 +23,7 @@ def job(name, leg, time, terminal=T1):
 
 class ChainAssignmentTest(TestCase):
     def plan(self, jobs, driver_ids, confirmed=()):
-        rules = FieldRules()
+        rules = PlanningRules()
         drivers = [DriverAvailability(d, True) for d in driver_ids]
         self.candidates = select_candidates(jobs, drivers, rules, confirmed).candidates
         plan = recommend_assignments(jobs, self.candidates, drivers, rules, confirmed)

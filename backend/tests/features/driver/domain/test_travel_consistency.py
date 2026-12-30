@@ -1,11 +1,11 @@
 """
-인원 예측(TravelRules)과 배치 추천(FieldRules)의 이동 시간이 같은지 확인한다.
+인원 예측(TravelRules)과 배치 추천(PlanningRules)의 이동 시간이 같은지 확인한다.
 
 두 모델은 같은 현장 답변을 각자 가진다. 한쪽만 바뀌면 인원 예측과 배치 추천이
 서로 다른 이동 시간으로 계산하므로, 같은 뜻의 값 쌍을 모두 비교한다.
 
 - 인원 예측: TravelRules 필드 (분)
-- 배치 추천: FieldRules.travel/duration(분으로 환산)과 이동 표 상수
+- 배치 추천: PlanningRules.travel/duration(분으로 환산)과 이동 표 상수
 
 혼잡 값은 TravelRules().busy()가 만든다. TravelRules(congested=True)만으로는
 회사 차 시간(company_minutes)만 바뀌고 나머지 필드는 평소 값 그대로다.
@@ -15,7 +15,7 @@ from unittest import TestCase
 
 from features.driver.domain.enums import Leg, Terminal, Traffic, Transport
 from features.driver.domain.headcount.models import TravelRules
-from features.driver.domain.rules import _RELEASE_PREPARE, FieldRules
+from features.driver.domain.rules import _RELEASE_PREPARE, PlanningRules
 
 
 def minutes(delta):
@@ -28,8 +28,8 @@ def pairs(traffic):
     base = TravelRules()
     rules = base.busy() if busy else base
     flagged = TravelRules(congested=busy)
-    shuttle = FieldRules(transport=Transport.SHUTTLE, traffic=traffic)
-    company = FieldRules(transport=Transport.COMPANY_CAR, traffic=traffic)
+    shuttle = PlanningRules(transport=Transport.SHUTTLE, traffic=traffic)
+    company = PlanningRules(transport=Transport.COMPANY_CAR, traffic=traffic)
 
     def intake_return(field_rules, terminal):
         # 입고 복귀 = 전체 소요 - 가는 시간 (고객 차로 차고지에 돌아오는 시간)

@@ -31,7 +31,7 @@ from ...domain.recommendation.ai_adjustment import (
 )
 from ...domain.recommendation.chain_assignment import chain_unassigned
 from ...domain.recommendation.company_car import apply_company_car, suggest_company_car
-from ...domain.rules import FieldRules
+from ...domain.rules import PlanningRules
 from ...domain.service.assignment import AssignmentPlan, recommend_assignments
 from .ports import PlanAdjuster
 from .results import RecommendationInput
@@ -44,7 +44,7 @@ class RecommendationService:
 
     def __init__(
         self,
-        rules: FieldRules,  # 기준값
+        rules: PlanningRules,  # 기준값
         adjuster: PlanAdjuster | None = None,  # AI 조정 (없으면 규칙 추천만 사용)
     ) -> None:
         self._rules = rules

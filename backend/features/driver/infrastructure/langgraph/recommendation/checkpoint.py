@@ -34,7 +34,7 @@ from ....domain.enums import (
 )
 from ....domain.job import BusyInterval, DriverJob, JobKey
 from ....domain.recommendation.ai_adjustment import AiStatus
-from ....domain.rules import FieldRules
+from ....domain.rules import PlanningRules
 from ....domain.selection.availability import Agent2Availability, WorkWindow
 from ....domain.service.assignment import (
     AssignmentPlan,
@@ -56,7 +56,7 @@ _ALLOWED = (
     DispatchTrigger,
     DriverAvailability,
     DriverJob,
-    FieldRules,
+    PlanningRules,
     Handover,
     InputIssue,
     IssueCode,
