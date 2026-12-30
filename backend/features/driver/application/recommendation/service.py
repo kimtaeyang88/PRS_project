@@ -31,7 +31,7 @@ from ...domain.recommendation.ai_adjustment import (
 )
 from ...domain.recommendation.chain_assignment import chain_unassigned
 from ...domain.recommendation.company_car import apply_company_car, suggest_company_car
-from ...domain.recommendation.travel_times import FieldRules
+from ...domain.rules import FieldRules
 from ...domain.service.assignment import AssignmentPlan, recommend_assignments
 from .ports import PlanAdjuster
 from .results import RecommendationInput

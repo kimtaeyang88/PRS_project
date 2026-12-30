@@ -9,8 +9,7 @@ from features.driver.domain.recommendation.company_car import (
     apply_company_car,
     suggest_company_car,
 )
-from features.driver.domain.recommendation.travel_times import FieldRules
-from features.driver.domain.rules import KST
+from features.driver.domain.rules import KST, FieldRules
 from features.driver.domain.service.assignment import (
     AssignmentPlan,
     recommend_assignments,

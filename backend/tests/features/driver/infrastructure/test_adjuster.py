@@ -4,7 +4,7 @@ from unittest import IsolatedAsyncioTestCase
 
 from features.driver.application.recommendation.ports import PlanAdjustError
 from features.driver.application.recommendation.service import RecommendationService
-from features.driver.domain.recommendation.travel_times import FieldRules
+from features.driver.domain.rules import FieldRules
 from features.driver.domain.service.adjustment import DriverChoice, InvalidPlan
 from features.driver.infrastructure.adjuster import (
     LangChainPlanAdjuster,

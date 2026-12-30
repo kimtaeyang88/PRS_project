@@ -14,8 +14,9 @@ from collections.abc import Collection, Sequence
 from dataclasses import replace
 
 from ..driver import ConfirmedAssignment, DriverAvailability
-from ..enums import AssignReason
+from ..enums import AssignReason, Transport
 from ..job import DriverJob, JobKey
+from ..rules import FieldRules
 from ..service.assignment import (
     AssignmentPlan,
     RecommendedAssignment,
@@ -23,7 +24,6 @@ from ..service.assignment import (
 )
 from ..service.selection import select_candidates
 from .chain_assignment import merge_chained
-from .travel_times import FieldRules, Transport
 
 
 # 회사 차량으로 가능한 배정 찾기

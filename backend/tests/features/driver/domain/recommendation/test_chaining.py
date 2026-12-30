@@ -5,8 +5,7 @@ from features.driver.domain.enums import Handover, Leg, Terminal
 from features.driver.domain.job import DriverJob
 from features.driver.domain.recommendation.chaining import find_chain
 from features.driver.domain.recommendation.shuttle_timetable import shuttle_arrival
-from features.driver.domain.recommendation.travel_times import FieldRules
-from features.driver.domain.rules import KST
+from features.driver.domain.rules import KST, FieldRules
 
 T1, T2 = Terminal.T1, Terminal.T2
 CONTACTLESS = Handover.CONTACTLESS
