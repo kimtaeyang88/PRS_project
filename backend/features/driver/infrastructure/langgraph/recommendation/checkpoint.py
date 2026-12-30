@@ -11,10 +11,17 @@
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from ....application.recommendation.results import RecommendationInput
+from ....application.selection.handoff import (
+    InputIssue,
+    IssueCode,
+    SelectionHandoff,
+    SelectionRequest,
+)
 from ....domain.driver import ConfirmedAssignment, DriverAvailability
 from ....domain.enums import AssignReason, Handover, Leg, Shift, Terminal
 from ....domain.job import BusyInterval, DriverJob, JobKey
 from ....domain.recommendation.ai_adjustment import AiStatus
+from ....domain.selection.availability import Agent2Availability, WorkWindow
 from ....domain.service.assignment import (
     AssignmentPlan,
     Chain,
@@ -23,6 +30,7 @@ from ....domain.service.assignment import (
 from ....domain.service.selection import JobCandidates
 
 _ALLOWED = (
+    Agent2Availability,
     AiStatus,
     AssignmentPlan,
     AssignReason,
@@ -32,13 +40,18 @@ _ALLOWED = (
     DriverAvailability,
     DriverJob,
     Handover,
+    InputIssue,
+    IssueCode,
     JobCandidates,
     JobKey,
     Leg,
     RecommendationInput,
     RecommendedAssignment,
+    SelectionHandoff,
+    SelectionRequest,
     Shift,
     Terminal,
+    WorkWindow,
 )
 
 
