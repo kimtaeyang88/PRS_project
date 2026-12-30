@@ -7,7 +7,9 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from typing import NamedTuple
 
-from .entities import KST, DriverJob, Handover, Leg, Terminal
+from features.driver.domain.enums import Handover, Leg, Terminal
+from features.driver.domain.job import DriverJob
+from features.driver.domain.rules import KST
 
 COMPANY_SEATS = 4  # 운전하는 차주는 기사 인원과 승객 정원에서 제외
 

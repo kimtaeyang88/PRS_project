@@ -18,7 +18,9 @@ from pathlib import Path
 from unittest import TestCase
 
 from features.driver.application.selection.load_inputs import load_selection_inputs
-from features.driver.domain.selection.entities import JobKey, Leg, PlanningRules
+from features.driver.domain.enums import Leg
+from features.driver.domain.job import JobKey
+from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.selection import select_candidates
 from features.driver.infrastructure.json_store import JsonStore
 

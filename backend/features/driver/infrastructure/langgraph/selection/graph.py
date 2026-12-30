@@ -33,7 +33,7 @@ from features.driver.domain.ports import (
     DriverJobRepository,
     DriverRepository,
 )
-from features.driver.domain.selection.entities import PlanningRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.infrastructure.langgraph.selection.state import SelectionGraphState
 
 SELECTION_NODE = "select_drivers"  # 그래프 안의 가능 기사 선별 노드 이름

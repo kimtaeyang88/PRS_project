@@ -12,15 +12,11 @@ from features.driver.application.headcount.integration import (
     team_scenario,
 )
 from features.driver.application.headcount.validation import loads
-from features.driver.domain.headcount.entities import (
-    KST,
-    DriverJob,
-    Leg,
-    Shift,
-    Terminal,
-)
+from features.driver.domain.enums import Leg, Shift, Terminal
 from features.driver.domain.headcount.models import TravelRules
 from features.driver.domain.headcount.timetable import timetable
+from features.driver.domain.job import DriverJob
+from features.driver.domain.rules import KST
 
 DAY = date(2026, 12, 30)
 

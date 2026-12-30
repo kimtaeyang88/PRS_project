@@ -21,7 +21,8 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
-from features.driver.domain.selection.entities import DriverAvailability, JobKey
+from features.driver.domain.driver import DriverAvailability
+from features.driver.domain.job import JobKey
 from features.driver.domain.service.selection import JobCandidates
 
 

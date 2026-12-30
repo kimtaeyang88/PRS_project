@@ -27,20 +27,11 @@ from features.driver.application.selection.handoff import (
     SelectionRequest,
 )
 from features.driver.application.selection.select_service import run_selection
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    Assignment,
-    AssignmentStatus,
-    BusyInterval,
-    ConfirmedAssignment,
-    Driver,
-    DriverJob,
-    JobKey,
-    Leg,
-    Shift,
-    Terminal,
-    WorkWindow,
-)
+from features.driver.domain.assignment import Assignment
+from features.driver.domain.driver import ConfirmedAssignment, Driver
+from features.driver.domain.enums import AssignmentStatus, Leg, Shift, Terminal
+from features.driver.domain.job import BusyInterval, DriverJob, JobKey
+from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.infrastructure.json_store import JsonStore
 from features.driver.infrastructure.langgraph.selection.graph import (
     SELECTION_NODE,

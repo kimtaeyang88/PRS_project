@@ -1,16 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    DriverAvailability,
-    DriverJob,
-    Leg,
-    PlanningRules,
-    Shift,
-    Terminal,
-    WorkWindow,
-)
+from features.driver.domain.driver import DriverAvailability
+from features.driver.domain.enums import Leg, Shift, Terminal
+from features.driver.domain.job import DriverJob
+from features.driver.domain.rules import PlanningRules
+from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))

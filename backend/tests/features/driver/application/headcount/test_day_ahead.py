@@ -3,14 +3,10 @@ from datetime import UTC
 from unittest import TestCase
 
 from features.driver.application.headcount.validation import read_rules
-from features.driver.domain.headcount.entities import (
-    DriverAvailability,
-    Handover,
-    Leg,
-    PlanningRules,
-    Shift,
-)
+from features.driver.domain.driver import DriverAvailability
+from features.driver.domain.enums import Handover, Leg, Shift
 from features.driver.domain.headcount.models import TravelRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.headcount import forecast_headcount
 from features.driver.domain.service.selection import select_candidates

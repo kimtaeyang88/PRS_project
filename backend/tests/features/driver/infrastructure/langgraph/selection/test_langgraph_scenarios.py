@@ -18,7 +18,7 @@ from features.driver.application.selection.handoff import (
     SelectionRequest,
 )
 from features.driver.application.selection.select_service import run_selection
-from features.driver.domain.selection.entities import JobKey
+from features.driver.domain.job import JobKey
 from features.driver.infrastructure.json_store import JsonStore
 from features.driver.infrastructure.langgraph.selection.graph import (
     build_selection_graph,

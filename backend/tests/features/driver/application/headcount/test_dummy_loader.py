@@ -6,12 +6,8 @@ from unittest import TestCase
 
 from features.driver.application.headcount.comparison import analyse
 from features.driver.application.headcount.integration import team_scenario
-from features.driver.domain.headcount.entities import (
-    DriverAvailability,
-    Handover,
-    Leg,
-    Terminal,
-)
+from features.driver.domain.driver import DriverAvailability
+from features.driver.domain.enums import Handover, Leg, Terminal
 
 from .dummy_loader import DAY, appointment, load_scenario
 

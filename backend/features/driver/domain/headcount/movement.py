@@ -2,7 +2,8 @@
 
 from bisect import bisect_left
 
-from .entities import Handover
+from features.driver.domain.enums import Handover
+
 from .models import (
     COMPANY_SEATS,
     CompanyTrip,

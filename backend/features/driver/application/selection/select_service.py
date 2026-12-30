@@ -29,12 +29,13 @@ from features.driver.application.selection.load_inputs import (
     SelectionInputs,
     load_selection_inputs,
 )
+from features.driver.domain.job import JobKey
 from features.driver.domain.ports import (
     AssignmentRepository,
     DriverJobRepository,
     DriverRepository,
 )
-from features.driver.domain.selection.entities import JobKey, PlanningRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.selection import select_candidates
 
 

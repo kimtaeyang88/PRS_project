@@ -44,26 +44,25 @@ from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
 
-from features.driver.domain.assignment import AssignmentConflict
-from features.driver.domain.selection.availability import (
-    merge_windows,
-    validate_work_date,
-)
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    Assignment,
-    AssignmentStatus,
-    BusyInterval,
+from features.driver.domain.assignment import Assignment, AssignmentConflict
+from features.driver.domain.driver import (
     ConfirmedAssignment,
     Driver,
     DriverAvailability,
-    DriverJob,
+)
+from features.driver.domain.enums import (
+    AssignmentStatus,
     Handover,
-    JobKey,
     Leg,
     Shift,
     Terminal,
+)
+from features.driver.domain.job import BusyInterval, DriverJob, JobKey
+from features.driver.domain.selection.availability import (
+    Agent2Availability,
     WorkWindow,
+    merge_windows,
+    validate_work_date,
 )
 
 Row = dict[str, object]

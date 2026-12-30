@@ -7,21 +7,16 @@ from features.driver.application.selection.load_inputs import (
     SelectionInputs,
     load_selection_inputs,
 )
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    Assignment,
-    AssignmentStatus,
-    BusyInterval,
+from features.driver.domain.assignment import Assignment
+from features.driver.domain.driver import (
     ConfirmedAssignment,
     Driver,
     DriverAvailability,
-    DriverJob,
-    JobKey,
-    Leg,
-    PlanningRules,
-    Terminal,
-    WorkWindow,
 )
+from features.driver.domain.enums import AssignmentStatus, Leg, Terminal
+from features.driver.domain.job import BusyInterval, DriverJob, JobKey
+from features.driver.domain.rules import PlanningRules
+from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))

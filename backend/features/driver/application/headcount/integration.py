@@ -7,15 +7,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from features.driver.domain.driver import DriverAvailability
+from features.driver.domain.enums import Handover, Leg, Terminal
+from features.driver.domain.job import DriverJob
+from features.driver.domain.rules import KST
+
 from ...domain.headcount.company_car import schedule_company_runs
-from ...domain.headcount.entities import (
-    KST,
-    DriverAvailability,
-    DriverJob,
-    Handover,
-    Leg,
-    Terminal,
-)
 from ...domain.headcount.headcount import Forecast, forecast_headcount
 from ...domain.headcount.models import (
     CompanyTrip,
