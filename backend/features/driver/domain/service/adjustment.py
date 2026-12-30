@@ -68,7 +68,7 @@ def change_drivers(
     - 가능 기사 후보에 없는 기사는 선택할 수 없음
     """
     driver_ids = {c.job_key: c.driver_ids for c in candidates}
-    shifts = {d.driver_id: d.shift for d in drivers}
+    by_id = {d.driver_id: d for d in drivers}
     schedules = {
         d.driver_id: [c for c in confirmed if c.driver_id == d.driver_id]
         for d in drivers
@@ -100,7 +100,7 @@ def change_drivers(
             continue
 
         options = available_intervals(
-            job, shifts[driver_id], schedules[driver_id], rules
+            job, by_id[driver_id], schedules[driver_id], rules
         )
         if not options:
             problems.append(f"{_name(job.key)} : {driver_id} 기사의 다른 일정과 겹침")
@@ -150,7 +150,7 @@ def check_plan(
                 for a in (*confirmed, *planned)
                 if a is not assignment and a.driver_id == driver.driver_id
             ]
-            options = available_intervals(job, driver.shift, others, rules)
+            options = available_intervals(job, driver, others, rules)
             if assignment.terminal is not job.terminal or (
                 assignment.interval not in options
             ):

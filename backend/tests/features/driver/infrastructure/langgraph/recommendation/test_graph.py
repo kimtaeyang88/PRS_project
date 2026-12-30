@@ -7,7 +7,7 @@ from features.driver.application.recommendation.ports import PlanAdjustError
 from features.driver.application.recommendation.results import RecommendationInput
 from features.driver.application.recommendation.service import RecommendationService
 from features.driver.domain.recommendation.ai_adjustment import AiStatus
-from features.driver.domain.rules import FieldRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.infrastructure.langgraph.recommendation.checkpoint import (
     create_serializer,
 )
@@ -29,7 +29,7 @@ BY_RULES = {"A": "D1", "B": "D2"}
 
 
 async def run(adjuster=None, data=None):
-    rules = FieldRules(max_ai_attempts=2)
+    rules = PlanningRules(max_ai_attempts=2)
     graph = build_recommendation_graph(RecommendationService(rules, adjuster))
     return await graph.ainvoke({"data": data or sample_input()})
 
@@ -82,7 +82,7 @@ class RecommendationGraphTest(IsolatedAsyncioTestCase):
         for approved, unassigned in (((A,), ()), ((), (A,))):
             with self.subTest(approved=approved):
                 graph = build_recommendation_graph(
-                    RecommendationService(FieldRules()),
+                    RecommendationService(PlanningRules()),
                     InMemorySaver(serde=create_serializer()),
                 )
                 config = {"configurable": {"thread_id": "2026-12-30"}}
@@ -95,7 +95,7 @@ class RecommendationGraphTest(IsolatedAsyncioTestCase):
 
     def test_saved_state_can_be_restored(self):
         data = chain_input()
-        plan = RecommendationService(FieldRules()).recommend(data)
+        plan = RecommendationService(PlanningRules()).recommend(data)
         state = {"data": data, "plan": plan, "ai_status": AiStatus.OFF}
         serializer = create_serializer()
         with self.assertNoLogs("langgraph", "WARNING"):

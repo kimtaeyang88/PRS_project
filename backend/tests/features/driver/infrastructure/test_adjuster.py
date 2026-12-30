@@ -4,7 +4,7 @@ from unittest import IsolatedAsyncioTestCase
 
 from features.driver.application.recommendation.ports import PlanAdjustError
 from features.driver.application.recommendation.service import RecommendationService
-from features.driver.domain.rules import FieldRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.adjustment import DriverChoice, InvalidPlan
 from features.driver.infrastructure.adjuster import (
     LangChainPlanAdjuster,
@@ -38,8 +38,8 @@ class FakeModel:
 async def adjust(answer, problems=()):
     model = FakeModel(answer)
     data = sample_input()
-    plan = RecommendationService(FieldRules()).recommend(data)
-    adjuster = LangChainPlanAdjuster(model, FieldRules())
+    plan = RecommendationService(PlanningRules()).recommend(data)
+    adjuster = LangChainPlanAdjuster(model, PlanningRules())
     result = await adjuster.adjust(plan, data.candidates, problems)
     return SimpleNamespace(choices=result, request=json.loads(model.messages[1][1]))
 
@@ -67,7 +67,7 @@ class LangChainPlanAdjusterTest(IsolatedAsyncioTestCase):
     async def test_retry_reasons_do_not_contain_reservation_id(self):
         # 실제 규칙이 만든 거절 이유를 사용해 문구가 바뀌면 바로 알 수 있게 함
         data = sample_input()
-        service = RecommendationService(FieldRules(), FakeAdjuster(BAD_CHANGE))
+        service = RecommendationService(PlanningRules(), FakeAdjuster(BAD_CHANGE))
         with self.assertRaises(InvalidPlan) as caught:
             await service.adjust_with_ai(data, service.recommend(data))
         self.assertTrue(caught.exception.problems[0].startswith("A 입고 : "))

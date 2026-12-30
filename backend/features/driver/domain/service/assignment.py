@@ -198,7 +198,7 @@ def recommend_assignments(
     - 한 번 추천한 기사는 뒤에서 바꾸지 않으므로 남는 예약은 관리자가 조정
     """
     driver_ids = {c.job_key: c.driver_ids for c in candidates}
-    shifts = {d.driver_id: d.shift for d in drivers}
+    by_id = {d.driver_id: d for d in drivers}
     schedules = {
         d.driver_id: [c for c in confirmed if c.driver_id == d.driver_id]
         for d in drivers
@@ -214,7 +214,7 @@ def recommend_assignments(
         choices = []
         for driver_id in driver_ids[job.key]:
             schedule = schedules[driver_id]
-            options = available_intervals(job, shifts[driver_id], schedule, rules)
+            options = available_intervals(job, by_id[driver_id], schedule, rules)
             if options:
                 gap = gap_to_nearest(options[0], schedule)
                 choices.append(

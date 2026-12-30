@@ -4,7 +4,7 @@ from unittest import TestCase
 from features.driver.domain.driver import DriverAvailability
 from features.driver.domain.enums import Leg, Terminal, Traffic, Transport
 from features.driver.domain.job import DriverJob
-from features.driver.domain.rules import FieldRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.selection import select_candidates
 
@@ -19,7 +19,7 @@ def recommend(jobs, rules):
     return recommend_assignments(jobs, selected.candidates, drivers, rules)
 
 
-class FieldRulesTest(TestCase):
+class PlanningRulesTest(TestCase):
     def test_going_and_total_minutes(self):
         cases = [
             # 업무, 터미널, 이동 수단, 도로 상황, 가는 시간, 전체 시간
@@ -40,7 +40,7 @@ class FieldRulesTest(TestCase):
             with self.subTest(
                 leg=leg, terminal=terminal, transport=transport, traffic=traffic
             ):
-                rules = FieldRules(transport=transport, traffic=traffic)
+                rules = PlanningRules(transport=transport, traffic=traffic)
                 self.assertEqual(rules.travel(leg, terminal), timedelta(minutes=go))
                 self.assertEqual(
                     rules.duration(leg, terminal), timedelta(minutes=total)
@@ -49,6 +49,8 @@ class FieldRulesTest(TestCase):
     def test_recommendation_uses_field_times(self):
         scheduled_at = datetime(2026, 12, 30, 9, tzinfo=KST)
         job = DriverJob("A", Leg.INTAKE, Terminal.T1, scheduled_at)
-        interval = recommend([job], FieldRules()).recommendations[0].assignment.interval
+        interval = (
+            recommend([job], PlanningRules()).recommendations[0].assignment.interval
+        )
         self.assertEqual(interval.start, scheduled_at - timedelta(minutes=30))
         self.assertEqual(interval.end, scheduled_at + timedelta(minutes=20))

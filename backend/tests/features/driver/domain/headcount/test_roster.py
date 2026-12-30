@@ -15,10 +15,12 @@ class RosterTest(TestCase):
     def setUp(self):
         self.people = (DriverAvailability("D01", True, Shift.MORNING),)
 
-    def test_교대_공백과_근무_종료_이후_완료를_표시한다(self):
+    def test_교대_경계를_가로지르는_예약과_근무_종료_이후_완료를_표시한다(self):
+        # 오전·오후 경계는 12:00이다. 출고 12:10은 11:53~12:10이라 경계를 가로질러 어느 근무조에도 안 들고,
+        # 입고 T2 18:50은 18:50~19:15라 오후 근무 종료(19:00) 뒤에 끝난다.
         res = report(
             [
-                appointment("X", 11, 45, Leg.RELEASE),
+                appointment("X", 12, 10, Leg.RELEASE),
                 appointment("Y", 18, 50, term=Terminal.T2),
             ],
             [*self.people, DriverAvailability("D02", True, Shift.AFTERNOON)],
@@ -134,13 +136,13 @@ class RosterTest(TestCase):
         for shift, inside, outside in (
             (
                 Shift.MORNING,
-                ("05:00", "11:00"),
-                (("04:59", "11:00"), ("05:00", "11:01")),
+                ("05:00", "12:00"),
+                (("04:59", "12:00"), ("05:00", "12:01")),
             ),
             (
                 Shift.AFTERNOON,
-                ("13:00", "19:00"),
-                (("12:59", "19:00"), ("13:00", "19:01")),
+                ("12:00", "19:00"),
+                (("11:59", "19:00"), ("12:00", "19:01")),
             ),
         ):
             # 결근한 기사의 잘못된 근무 시간도 입력 오류로 알린다.
@@ -202,8 +204,9 @@ class RosterTest(TestCase):
         data = report(jobs, people)
         f = data["forecast"]
         self.assertEqual(f["workload_summary"]["total"], 24)
+        # 입고 T1은 정시부터 20분이라 오전은 5~11시(7건), 오후는 12~18시(7건), 나머지 10건(0~4시, 19~23시)은 그 밖이다.
         self.assertEqual(
-            [f["by_shift"][k]["jobs"] for k in ("AM", "PM", "BRIDGE")], [6, 6, 12]
+            [f["by_shift"][k]["jobs"] for k in ("AM", "PM", "BRIDGE")], [7, 7, 10]
         )
         for plan in data["roster"].values():
             assigned = [s["job"] for p in plan["paths"] for s in p["steps"]]
@@ -211,12 +214,12 @@ class RosterTest(TestCase):
             self.assertCountEqual(
                 assigned + missing, [f"H{h:02}/INTAKE" for h in range(24)]
             )
+            # 근무조 밖(0~4시, 19~23시)과 출근 전에 도착해야 하는 5시, 오후 근무 시작 전에 도착해야 하는 12시는 못 맡는다.
             self.assertTrue(
                 {
                     "H00/INTAKE",
                     "H05/INTAKE",
-                    "H11/INTAKE",
-                    "H13/INTAKE",
+                    "H12/INTAKE",
                     "H19/INTAKE",
                     "H23/INTAKE",
                 }

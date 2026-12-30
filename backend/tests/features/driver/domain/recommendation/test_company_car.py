@@ -9,7 +9,7 @@ from features.driver.domain.recommendation.company_car import (
     apply_company_car,
     suggest_company_car,
 )
-from features.driver.domain.rules import KST, FieldRules
+from features.driver.domain.rules import KST, PlanningRules
 from features.driver.domain.service.assignment import (
     AssignmentPlan,
     recommend_assignments,
@@ -30,11 +30,11 @@ class CompanyCarTest(TestCase):
             DriverJob("IN1", Leg.INTAKE, Terminal.T1, at(10, 5)),
             DriverJob("IN2", Leg.INTAKE, Terminal.T1, at(10, 5)),
         ]
-        rules = FieldRules()
+        rules = PlanningRules()
         drivers = [DriverAvailability("D1", True)]
         candidates = select_candidates(jobs, drivers, rules).candidates
         plan = recommend_assignments(jobs, candidates, drivers, rules)
-        self.plan = chain_unassigned(plan, jobs, candidates, rules)
+        self.plan = chain_unassigned(plan, jobs, candidates, drivers, rules)
         self.suggestions = suggest_company_car(self.plan, jobs, drivers, rules)
 
     def test_suggestions_do_not_overlap_each_other(self):
@@ -44,7 +44,7 @@ class CompanyCarTest(TestCase):
 
     def test_finds_driver_who_cannot_go_by_shuttle(self):
         # 확정된 09:00 출고에서 09:30에 돌아오면 셔틀(09:35 출발)은 여유 10분이 부족
-        rules = FieldRules()
+        rules = PlanningRules()
         drivers = [DriverAvailability("D1", True)]
         out = DriverJob("OUT", Leg.RELEASE, Terminal.T1, at(9))
         intake = DriverJob("IN", Leg.INTAKE, Terminal.T1, at(10, 5))

@@ -2,13 +2,17 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from unittest import TestCase
 
-from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
+from features.driver.domain.driver import (
+    ConfirmedAssignment,
+    DriverAvailability,
+    WorkWindow,
+)
 from features.driver.domain.enums import Leg, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.recommendation.chain_assignment import chain_unassigned
-from features.driver.domain.rules import KST, FieldRules
+from features.driver.domain.rules import KST, PlanningRules
 from features.driver.domain.service.assignment import recommend_assignments
-from features.driver.domain.service.selection import select_candidates
+from features.driver.domain.service.selection import JobCandidates, select_candidates
 
 T1, T2 = Terminal.T1, Terminal.T2
 
@@ -23,12 +27,12 @@ def job(name, leg, time, terminal=T1):
 
 class ChainAssignmentTest(TestCase):
     def plan(self, jobs, driver_ids, confirmed=()):
-        rules = FieldRules()
+        rules = PlanningRules()
         drivers = [DriverAvailability(d, True) for d in driver_ids]
         self.candidates = select_candidates(jobs, drivers, rules, confirmed).candidates
         plan = recommend_assignments(jobs, self.candidates, drivers, rules, confirmed)
         self.before = plan
-        return chain_unassigned(plan, jobs, self.candidates, rules, confirmed)
+        return chain_unassigned(plan, jobs, self.candidates, drivers, rules, confirmed)
 
     def summary(self, plan):
         return [
@@ -92,3 +96,25 @@ class ChainAssignmentTest(TestCase):
                 confirmed = [ConfirmedAssignment("D1", terminal, interval)]
                 plan = self.plan(jobs, ["D1"], confirmed)
                 self.assertEqual(len(plan.chains), chained)
+
+    def test_chain_must_fit_inside_driver_window(self):
+        # 묶은 일정은 08:43 출발, 09:50 복귀. 기사의 근무 구간 끝이 09:50이면 묶고 09:49면 묶지 않는다.
+        # 선별은 IN 한 건을 이미 09:49 구간 밖으로 보므로, 묶기 판정만 따로 보도록 후보를 직접 만든다.
+        out = job("OUT", Leg.RELEASE, at(9))
+        intake = job("IN", Leg.INTAKE, at(9, 30))
+        jobs = [out, intake]
+        candidates = [
+            JobCandidates(out.key, ("D1",)),
+            JobCandidates(intake.key, ("D1",)),
+        ]
+        rules = PlanningRules()
+        for end, chained in ((at(9, 50), 1), (at(9, 49), 0)):
+            with self.subTest(end=end):
+                drivers = [
+                    DriverAvailability(
+                        "D1", True, work_windows=(WorkWindow(at(5), end),)
+                    )
+                ]
+                plan = recommend_assignments(jobs, candidates, drivers, rules)
+                result = chain_unassigned(plan, jobs, candidates, drivers, rules)
+                self.assertEqual(len(result.chains), chained)

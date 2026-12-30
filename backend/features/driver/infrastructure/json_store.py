@@ -7,8 +7,10 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
 
 폴더 안 파일 (행 = 객체)
     - drivers.json (필수) : id, company_id, name, phone
-    - driver_availability.json (필수) : driver_id, company_id, work_date, available, shift, work_windows
-        work_windows : [{start, end}] 시간대 오프셋 포함 ISO 시각 (없으면 빈 목록, 겹치거나 맞닿은 구간은 병합)
+    - driver_availability.json (필수) : driver_id, company_id, work_date, available, shift, work_windows, start_location
+        work_windows : [{start, end}] 시간대 오프셋 포함 ISO 시각 (겹치거나 맞닿은 구간은 병합, 빈 목록 허용)
+            출근 가능(available=true)인 행은 열 자체가 있어야 함 (없으면 ValueError, 결근 행은 열이 없어도 됨)
+        start_location : 출근지 (선택, 없으면 차고지 "G")
     - driver_jobs.json (필수) : reservation_id, company_id, work_date, leg, terminal, scheduled_at, handover
     - assignments.json (선택, 없으면 빈 테이블) : id, company_id, work_date, driver_id, reservation_id, leg, terminal, start, end, status, assigned_by
 
@@ -21,8 +23,7 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
         같은 (company_id, work_date, driver_id)의 근무표 행, 같은 (company_id, work_date, reservation_id, leg)의 작업 행이
         두 번 이상이면 ValueError (선별 결과에 같은 작업·기사가 중복되는 것을 막음)
         메모리 쓰기(save_availability, save_all)도 같은 가맹점에 등록된 기사만 받음
-        save_availability는 다시 읽을 수 없는 근무표도 거부 (근무 구간 시작일이 work_date와 다름 / 같은 기사 두 번 /
-        출근 가능인데 근무 구간이 없는 일반 DriverAvailability, 결근 행은 허용)
+        save_availability는 다시 읽을 수 없는 근무표도 거부 (근무 구간 시작일이 work_date와 다름 / 같은 기사 두 번)
         같은 (company_id, id)의 기사 행이 두 번 이상이면 ValueError, 배정의 end가 start보다 늦지 않아도 ValueError (읽을 때와 save_all 모두)
     - 오류 메시지에는 파일 이름, 열 이름, 행 식별자(id / driver_id / reservation_id)만 담고 행의 다른 값(이름, 전화번호 등)은 담지 않음
 2. 내부 헬퍼
@@ -32,7 +33,7 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
     - _is_iso_date : YYYY-MM-DD 형식의 실제 날짜 문자열인지 확인
     - _need / _enum / _time / _windows : 열 값 꺼내기, enum 변환, 시각 변환, 근무 구간 변환
     - _check_tables / _check_driver_ids / _check_unique : 읽은 테이블의 열 형식 / 기사 존재 / 중복 행 검사
-    - _check_savable : 저장하려는 근무표를 다시 읽을 수 있는지 검사 (근무 구간 시작일, 구간 없는 출근 가능 일반 근무표)
+    - _check_savable : 저장하려는 근무표를 다시 읽을 수 있는지 검사 (근무 구간 시작일)
     - _check_span / _check_assignment_span : 확정 구간의 종료가 시작보다 늦은지 검사 (읽은 배정 행 / 저장하는 배정)
     - _driver / _availability / _job / _assignment : 행 → entity
     - _driver_row / _availability_row / _assignment_row : entity → 행 (메모리 쓰기용)
@@ -46,9 +47,11 @@ from pathlib import Path
 
 from features.driver.domain.assignment import Assignment, AssignmentConflict
 from features.driver.domain.driver import (
+    GARAGE,
     ConfirmedAssignment,
     Driver,
     DriverAvailability,
+    WorkWindow,
 )
 from features.driver.domain.enums import (
     AssignmentStatus,
@@ -59,8 +62,6 @@ from features.driver.domain.enums import (
 )
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.selection.availability import (
-    Agent2Availability,
-    WorkWindow,
     merge_windows,
     validate_work_date,
 )
@@ -144,10 +145,8 @@ def _time(value: object, where: str, column: str) -> datetime:
 
 def _windows(value: object, work_date: date, where: str) -> tuple[WorkWindow, ...]:
     """
-    work_windows 열([{start, end}])을 검증한 뒤 병합한 근무 구간으로 변환 (열이 없으면 빈 튜플)
+    work_windows 열([{start, end}])을 검증한 뒤 병합한 근무 구간으로 변환 (빈 목록이면 빈 튜플)
     """
-    if value is None:
-        return ()
     if not isinstance(value, list):
         raise ValueError(f"{where}: work_windows는 목록이어야 합니다")
     windows = []
@@ -176,17 +175,26 @@ def _driver(row: Row) -> Driver:
     )
 
 
-def _availability(row: Row) -> Agent2Availability:
+def _availability(row: Row) -> DriverAvailability:
     where = _where(AVAILABILITY_FILE, row)
     available = _need(row, "available", where)
     if not isinstance(available, bool):
         raise ValueError(f"{where}: available는 true / false여야 합니다")
     work_date = date.fromisoformat(str(_need(row, "work_date", where)))
-    return Agent2Availability(
+    # 출근 가능한 근무표는 근무 구간 열이 있어야 함 (빈 목록은 허용, 결근 행은 열이 없어도 됨)
+    if "work_windows" in row or available:
+        windows = _windows(_need(row, "work_windows", where), work_date, where)
+    else:
+        windows = ()
+    start_location = row.get("start_location", GARAGE)
+    if not isinstance(start_location, str):
+        raise ValueError(f"{where}: start_location이 문자열이 아닙니다")
+    return DriverAvailability(
         driver_id=str(_need(row, "driver_id", where)),
         available=available,
         shift=_enum(Shift, row.get("shift", Shift.ALL_DAY), where, "shift"),
-        work_windows=_windows(row.get("work_windows"), work_date, where),
+        work_windows=windows,
+        start_location=start_location,
     )
 
 
@@ -236,19 +244,10 @@ def _check_savable(
     """
     저장하려는 근무표가 다시 읽을 수 있는 값인지 확인 (아니면 ValueError, 메시지에는 위치와 사유만)
 
-    - work_windows가 있으면 구간 시작일이 work_date와 같아야 함 (읽을 때와 같은 검사)
-    - work_windows가 없는 일반 DriverAvailability는 결근이어야 함
+    - 근무 구간 시작일이 work_date와 같아야 함 (읽을 때와 같은 검사, 구간이 비어 있으면 통과)
     """
-    # 공통 entity 병합 전 임시 방식: 공통 DriverAvailability에는 근무 구간이 없어 속성이 있을 때만 사용
-    windows = getattr(availability, "work_windows", None)
-    if windows is None:
-        if availability.available:
-            raise ValueError(
-                f"{where}: 출근 가능한 근무표에는 근무 구간(work_windows)이 필요합니다"
-            )
-        return
     try:
-        validate_work_date(windows, work_date)
+        validate_work_date(availability.work_windows, work_date)
     except ValueError as error:
         raise ValueError(f"{where}: work_windows: {error}") from None
 
@@ -265,7 +264,6 @@ def _driver_row(company_id: str, driver: Driver) -> Row:
 def _availability_row(
     company_id: str, work_date: date, availability: DriverAvailability
 ) -> Row:
-    windows = getattr(availability, "work_windows", ())
     return {
         "driver_id": availability.driver_id,
         "company_id": company_id,
@@ -273,8 +271,10 @@ def _availability_row(
         "available": availability.available,
         "shift": availability.shift.value,
         "work_windows": [
-            {"start": w.start.isoformat(), "end": w.end.isoformat()} for w in windows
+            {"start": w.start.isoformat(), "end": w.end.isoformat()}
+            for w in availability.work_windows
         ],
+        "start_location": availability.start_location,
     }
 
 
@@ -476,10 +476,7 @@ class JsonStore:
         - 가맹점에 등록되지 않은 기사
         - 같은 기사가 두 번 (읽을 때 거부하는 중복 행이 됨)
         - 근무 구간 시작의 한국 날짜가 work_date와 다른 근무표
-        - 출근 가능(available)인데 근무 구간이 없는 일반 DriverAvailability
-          (work_windows가 없는 객체를 구간 없이 저장하면 다시 읽을 때 결근이 되어 값이 바뀜)
-          결근(available=False)은 일반 DriverAvailability도 저장함
-          Agent2Availability는 work_windows가 빈 값이어도 그대로 저장함 (읽으면 같은 값)
+          (근무 구간이 빈 근무표는 그대로 저장함: 읽으면 같은 값)
         """
         where = f"{AVAILABILITY_FILE} 저장"
         _check_driver_ids(

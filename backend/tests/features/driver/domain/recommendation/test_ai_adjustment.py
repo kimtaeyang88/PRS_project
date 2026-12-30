@@ -14,7 +14,7 @@ from features.driver.domain.recommendation.ai_adjustment import (
     compare_plans,
 )
 from features.driver.domain.recommendation.chain_assignment import chain_unassigned
-from features.driver.domain.rules import KST, FieldRules
+from features.driver.domain.rules import KST, PlanningRules
 from features.driver.domain.service.adjustment import DriverChoice, InvalidPlan
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.selection import JobCandidates
@@ -38,11 +38,13 @@ class AiAdjustmentTest(TestCase):
             JobCandidates(late.key, ("D1", "D2")),
         ]
         self.drivers = [DriverAvailability(d, True) for d in ("D1", "D2")]
-        self.rules = FieldRules()
+        self.rules = PlanningRules()
         plan = recommend_assignments(
             self.jobs, self.candidates, self.drivers, self.rules
         )
-        self.plan = chain_unassigned(plan, self.jobs, self.candidates, self.rules)
+        self.plan = chain_unassigned(
+            plan, self.jobs, self.candidates, self.drivers, self.rules
+        )
 
     def apply(self, *choices):
         return apply_ai_choices(
@@ -67,7 +69,7 @@ class AiAdjustmentTest(TestCase):
         self.assertFalse(can_adjust(replace(self.plan, recommendations=chained_only)))
 
     def test_retry_is_limited(self):
-        rules = FieldRules(max_ai_attempts=2)
+        rules = PlanningRules(max_ai_attempts=2)
         self.assertEqual([can_retry(n, rules) for n in (1, 2)], [True, False])
 
     def test_change_is_applied_and_chain_is_kept(self):

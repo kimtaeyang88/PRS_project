@@ -2,7 +2,7 @@ from unittest import IsolatedAsyncioTestCase
 
 from features.driver.application.recommendation.service import RecommendationService
 from features.driver.domain.enums import AssignReason
-from features.driver.domain.rules import FieldRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.adjustment import InvalidPlan
 from tests.features.driver.recommendation_samples import (
     BAD_CHANGE,
@@ -19,12 +19,12 @@ from tests.features.driver.recommendation_samples import (
 
 class RecommendationServiceTest(IsolatedAsyncioTestCase):
     def test_recommends_by_rules(self):
-        plan = RecommendationService(FieldRules()).recommend(sample_input())
+        plan = RecommendationService(PlanningRules()).recommend(sample_input())
         self.assertEqual(drivers_of(plan), {"A": "D1", "B": "D2"})
 
     async def test_ai_change_keeps_reason_and_comment(self):
         data = sample_input()
-        service = RecommendationService(FieldRules(), FakeAdjuster(GOOD_CHANGE))
+        service = RecommendationService(PlanningRules(), FakeAdjuster(GOOD_CHANGE))
         plan = await service.adjust_with_ai(data, service.recommend(data))
         changed = next(
             r for r in plan.recommendations if r.assignment.driver_id == "D3"
@@ -35,14 +35,14 @@ class RecommendationServiceTest(IsolatedAsyncioTestCase):
 
     async def test_ai_change_against_rules_is_rejected(self):
         data = sample_input()
-        service = RecommendationService(FieldRules(), FakeAdjuster(BAD_CHANGE))
+        service = RecommendationService(PlanningRules(), FakeAdjuster(BAD_CHANGE))
         with self.assertRaises(InvalidPlan):
             await service.adjust_with_ai(data, service.recommend(data))
 
     async def test_ai_does_not_see_or_change_chained_jobs(self):
         data = chain_input()
         adjuster = FakeAdjuster([])
-        service = RecommendationService(FieldRules(), adjuster)
+        service = RecommendationService(PlanningRules(), adjuster)
         plan = service.recommend(data)
         self.assertEqual(len(plan.chains), 1)
         self.assertEqual(await service.adjust_with_ai(data, plan), plan)
@@ -50,7 +50,7 @@ class RecommendationServiceTest(IsolatedAsyncioTestCase):
 
     def test_company_car_is_suggested_and_applied(self):
         data = car_input()
-        service = RecommendationService(FieldRules())
+        service = RecommendationService(PlanningRules())
         plan = service.recommend(data)
         suggestions = service.suggest_company_car(data, plan)
         self.assertEqual(plan.unassigned_keys, (A,))

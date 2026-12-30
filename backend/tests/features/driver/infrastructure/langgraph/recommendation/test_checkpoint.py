@@ -11,6 +11,7 @@ from features.driver.application.selection.handoff import (
 from features.driver.domain.driver import (
     ConfirmedAssignment,
     DriverAvailability,
+    WorkWindow,
 )
 from features.driver.domain.enums import (
     AssignReason,
@@ -21,10 +22,6 @@ from features.driver.domain.enums import (
 )
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import KST
-from features.driver.domain.selection.availability import (
-    Agent2Availability,
-    WorkWindow,
-)
 from features.driver.domain.service.assignment import (
     AssignmentPlan,
     Chain,
@@ -87,7 +84,7 @@ class SelectionStateCheckpointTest(TestCase):
             available_count=2,
             unassignable_keys=(INTAKE.key,),
             availability=(
-                Agent2Availability(
+                DriverAvailability(
                     "D1", True, Shift.ALL_DAY, (WorkWindow(at(5), at(19)),)
                 ),
                 DriverAvailability("D2", True, Shift.MORNING),
@@ -106,7 +103,7 @@ class SelectionStateCheckpointTest(TestCase):
         self.assertIs(type(restored.confirmed[0]), ConfirmedAssignment)
         self.assertIs(type(restored.confirmed[0].interval), BusyInterval)
         self.assertIs(type(restored.candidates[0]), JobCandidates)
-        self.assertIs(type(restored.availability[0]), Agent2Availability)
+        self.assertIs(type(restored.availability[0]), DriverAvailability)
         self.assertIs(type(restored.availability[0].work_windows[0]), WorkWindow)
         self.assertIs(type(restored.availability[1]), DriverAvailability)
         self.assertIs(type(restored.errors[0]), InputIssue)

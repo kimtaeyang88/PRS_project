@@ -12,11 +12,11 @@ from features.driver.domain.driver import (
     ConfirmedAssignment,
     Driver,
     DriverAvailability,
+    WorkWindow,
 )
 from features.driver.domain.enums import AssignmentStatus, Leg, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
-from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))
@@ -101,8 +101,8 @@ def load(drivers, assignments, jobs, excluded=()):
 class LoadSelectionInputsTest(TestCase):
     def setUp(self):
         self.availability = [
-            Agent2Availability("D1", True, work_windows=(WINDOW,)),
-            Agent2Availability("D2", True, work_windows=(WINDOW,)),
+            DriverAvailability("D1", True, work_windows=(WINDOW,)),
+            DriverAvailability("D2", True, work_windows=(WINDOW,)),
         ]
         self.drivers = FakeDrivers([Driver("D1", "기사1")], self.availability)
         self.jobs = FakeJobs([JOB])
@@ -141,7 +141,7 @@ class LoadSelectionInputsTest(TestCase):
         # 기사 명단에는 D1·D3가 있지만 근무표 행이 있는 기사는 D1뿐
         drivers = FakeDrivers(
             [Driver("D1", "기사1"), Driver("D3", "기사3")],
-            [Agent2Availability("D1", True, work_windows=(WINDOW,))],
+            [DriverAvailability("D1", True, work_windows=(WINDOW,))],
         )
         inputs = load(drivers, FakeAssignments([]), self.jobs)
 
@@ -199,8 +199,8 @@ class LoadSelectionInputsTest(TestCase):
         drivers = FakeDrivers(
             [],
             [
-                Agent2Availability("D1", True, work_windows=(overnight,)),
-                Agent2Availability("D2", True, work_windows=(overnight,)),
+                DriverAvailability("D1", True, work_windows=(overnight,)),
+                DriverAvailability("D2", True, work_windows=(overnight,)),
             ],
         )
         inputs = load(drivers, FakeAssignments({PREV_DAY: [carried]}), FakeJobs([job]))
@@ -209,28 +209,25 @@ class LoadSelectionInputsTest(TestCase):
         )
         self.assertEqual(result.candidates[0].driver_ids, ("D2",))
 
-    def test_근무_구간이_없는_출근_기사는_결근으로_바꾼다(self):
+    def test_근무_구간이_없는_출근_기사는_그대로_넘기고_shift_기준_시간으로_선별한다(
+        self,
+    ):
         rows = [
-            Agent2Availability("D1", True),
-            Agent2Availability("D2", True, work_windows=(WINDOW,)),
+            DriverAvailability("D1", True),
+            DriverAvailability("D2", True, work_windows=(WINDOW,)),
         ]
         inputs = load(FakeDrivers([], rows), FakeAssignments([]), self.jobs)
 
-        self.assertEqual(
-            inputs.availability,
-            (
-                Agent2Availability("D1", False),
-                Agent2Availability("D2", True, work_windows=(WINDOW,)),
-            ),
-        )
+        self.assertEqual(inputs.availability, tuple(rows))
         result = select_candidates(
             inputs.jobs, inputs.availability, PlanningRules(), inputs.confirmed
         )
-        self.assertEqual(result.candidates[0].driver_ids, ("D2",))
-        self.assertEqual(result.available_count, 1)
+        # D1은 종일 기준 05~19시가 구간 하나라 10:00 입고(09:30~10:20)에 갈 수 있다
+        self.assertEqual(result.candidates[0].driver_ids, ("D1", "D2"))
+        self.assertEqual(result.available_count, 2)
 
     def test_근무_구간이_없어도_원래_결근이면_그대로다(self):
-        rows = [Agent2Availability("D1", False)]
+        rows = [DriverAvailability("D1", False)]
         inputs = load(FakeDrivers([], rows), FakeAssignments([]), self.jobs)
         self.assertEqual(inputs.availability, tuple(rows))
 

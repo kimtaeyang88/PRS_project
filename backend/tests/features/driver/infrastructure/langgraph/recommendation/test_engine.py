@@ -5,7 +5,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from features.driver.application.recommendation.ports import NotWaitingError
 from features.driver.application.recommendation.service import RecommendationService
 from features.driver.domain.recommendation.ai_adjustment import AiStatus
-from features.driver.domain.rules import FieldRules
+from features.driver.domain.rules import PlanningRules
 from features.driver.infrastructure.langgraph.recommendation.checkpoint import (
     create_serializer,
 )
@@ -24,7 +24,7 @@ from tests.features.driver.recommendation_samples import (
 
 def create_engine(adjuster=None, saver=None):
     return LangGraphRecommendationEngine(
-        RecommendationService(FieldRules(), adjuster),
+        RecommendationService(PlanningRules(), adjuster),
         saver or InMemorySaver(serde=create_serializer()),
     )
 

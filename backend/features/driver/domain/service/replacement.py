@@ -79,6 +79,7 @@ def replace_driver(
     이전 배정을 해제하고 새 기사의 배정 반환 (갈 수 없는 기사면 InvalidPlan 발생)
 
     - 새 배정에는 기사를 바꾼 관리자(assigned_by)를 기록하고, 이전 배정의 기록은 유지
+    - 같은 기사의 근무표 행이 둘이면 첫 행으로 시간을 계산하고, 갈 수 있는 시간이 없으면 InvalidPlan (이전 배정은 그대로)
     """
     if driver_id not in find_replacements(
         assignment, jobs, assignments, drivers, rules
@@ -87,12 +88,15 @@ def replace_driver(
 
     key = assignment.detail.interval.job_key
     job = next(j for j in jobs if j.key == key)
-    shift = next(d.shift for d in drivers if d.driver_id == driver_id)
+    driver = next(d for d in drivers if d.driver_id == driver_id)
     schedule = [
         a.detail for a in assignments if a.is_active and a.detail.driver_id == driver_id
     ]
 
-    interval = available_intervals(job, shift, schedule, rules)[0]
+    options = available_intervals(job, driver, schedule, rules)
+    if not options:
+        raise InvalidPlan(["이 시간에 갈 수 없는 기사입니다. 다른 기사를 골라 주세요"])
+    interval = options[0]
     assignment.release()
     return Assignment(
         new_assignment_id,
