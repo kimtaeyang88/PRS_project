@@ -263,4 +263,6 @@ async def run_selection(
         unassignable_keys=result.unassignable_keys,
         availability=inputs.availability,
         excluded_driver_ids=inputs.excluded_driver_ids,
+        jobs=day_jobs,
+        confirmed=confirmed,
     )

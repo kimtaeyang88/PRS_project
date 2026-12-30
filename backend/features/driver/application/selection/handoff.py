@@ -21,8 +21,8 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
-from features.driver.domain.driver import DriverAvailability
-from features.driver.domain.job import JobKey
+from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
+from features.driver.domain.job import DriverJob, JobKey
 from features.driver.domain.service.selection import JobCandidates
 
 
@@ -76,6 +76,7 @@ class SelectionHandoff:
 
     - errors가 비어 있을 때만 선별한 결과 (오류가 있으면 candidates 등은 빈 값)
     - availability는 조회 후 결근 처리까지 끝난 근무표 (근무 구간 포함)
+    - jobs·confirmed는 선별에 쓴 작업과 확정 일정이라 받는 쪽이 같은 기준으로 이어서 판정할 수 있음
     - availability의 shift는 참고용: 근무 구간이 있는 기사의 가능 여부는 구간으로만 판정했으므로
       shift와 근무 구간이 다를 수 있음 (예: shift는 오전인데 구간은 오후)
       agent 3의 공통 배정 코드는 shift만 보므로 이 차이가 배정 추천 결과에 나타날 수 있음 (알려진 차이,
@@ -90,6 +91,10 @@ class SelectionHandoff:
     availability: tuple[DriverAvailability, ...] = ()  # 기사 근무표 (근무 구간 포함)
     excluded_driver_ids: frozenset[str] = frozenset()  # 제외한 기사
     errors: tuple[InputIssue, ...] = ()  # 입력 오류
+    # 선별한 작업 전부 (가능 기사가 0명인 작업 포함, 재선별이면 대상 작업만 → candidates와 같은 범위)
+    jobs: tuple[DriverJob, ...] = ()
+    # 간격 판정에 실제로 쓴 확정 일정 (선별하는 작업 자신의 활성 배정은 뺀 것)
+    confirmed: tuple[ConfirmedAssignment, ...] = ()
 
     @property
     def ok(self) -> bool:

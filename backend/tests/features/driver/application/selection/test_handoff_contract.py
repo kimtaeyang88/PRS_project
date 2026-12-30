@@ -17,7 +17,12 @@ from datetime import date
 from pathlib import Path
 from unittest import TestCase
 
+from features.driver.application.selection.handoff import (
+    IssueCode,
+    SelectionRequest,
+)
 from features.driver.application.selection.load_inputs import load_selection_inputs
+from features.driver.application.selection.select_service import run_selection
 from features.driver.domain.enums import Leg
 from features.driver.domain.job import JobKey
 from features.driver.domain.rules import PlanningRules
@@ -111,17 +116,22 @@ R1, R2, R3, R4 = (
 )
 
 
-def load_handoff_inputs(folder: Path):
-    """위 입력표를 folder에 JSON으로 쓰고 agent 2 입력 읽기로 하루치 입력을 만든다."""
+def write_tables(folder: Path, jobs=JOBS, assignments=ASSIGNMENTS) -> JsonStore:
+    """위 입력표를 folder에 JSON으로 쓰고 그 폴더를 읽는 저장소를 만든다."""
     tables = {
         "drivers.json": DRIVERS,
         "driver_availability.json": AVAILABILITY,
-        "driver_jobs.json": JOBS,
-        "assignments.json": ASSIGNMENTS,
+        "driver_jobs.json": jobs,
+        "assignments.json": assignments,
     }
     for name, rows in tables.items():
         (folder / name).write_text(json.dumps(rows), encoding="utf-8")
-    store = JsonStore(folder)
+    return JsonStore(folder)
+
+
+def load_handoff_inputs(folder: Path):
+    """위 입력표를 folder에 JSON으로 쓰고 agent 2 입력 읽기로 하루치 입력을 만든다."""
+    store = write_tables(folder)
     return asyncio.run(load_selection_inputs(store, store, store, "CO1", DAY))
 
 
@@ -172,3 +182,99 @@ class HandoffContractTest(TestCase):
                 R4: (),  # 출발 04:30은 어느 구간에도 안 든다
             },
         )
+
+
+# 확정 일정 비교용: 기사와 작업 키로만 본다.
+def pairs(confirmed) -> set[tuple[str, JobKey]]:
+    return {(c.driver_id, c.interval.job_key) for c in confirmed}
+
+
+# 위 ASSIGNMENTS(S1 활성, S2 해제)에 선별 대상 작업의 배정을 더한다.
+#   S3: D1의 R1(입고) 08:00~08:50, S4: D3의 R3(출고) 13:40~14:20 (둘 다 활성)
+S3 = saved("S3", "D1", "R1", "08:00", "08:50", "PENDING")
+S4 = saved("S4", "D3", "R3", "13:40", "14:20", "PENDING") | {"leg": "RELEASE"}
+S1_PAIR = ("D3", JobKey("OLD1", Leg.INTAKE))
+S3_PAIR = ("D1", R1)
+S4_PAIR = ("D3", R3)
+
+
+class SelectionHandoffJobsConfirmedTest(TestCase):
+    def run_with(self, request, jobs=JOBS, assignments=ASSIGNMENTS):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = write_tables(Path(tmp.name), jobs, assignments)
+        return asyncio.run(run_selection(request, store, store, store))
+
+    def test_작업_키_집합은_후보_키_집합과_같다(self):
+        for targets in (None, frozenset({R2, R4}), frozenset({R3})):
+            with self.subTest(targets=targets):
+                handoff = self.run_with(
+                    SelectionRequest("CO1", DAY, target_job_keys=targets)
+                )
+                self.assertTrue(handoff.ok)
+                job_keys = [j.key for j in handoff.jobs]
+                self.assertEqual(set(job_keys), {c.job_key for c in handoff.candidates})
+                # 같은 작업이 두 번 나오지 않는다.
+                self.assertEqual(len(job_keys), len(set(job_keys)))
+                expected = {R1, R2, R3, R4} if targets is None else set(targets)
+                self.assertEqual(set(job_keys), expected)
+
+    def test_가능_기사가_0명인_작업도_작업과_후보에_있다(self):
+        handoff = self.run_with(SelectionRequest("CO1", DAY))
+        # R4는 출발 04:30이라 어느 근무 구간에도 안 든다.
+        self.assertIn(R4, handoff.unassignable_keys)
+        self.assertIn(R4, [j.key for j in handoff.jobs])
+        self.assertEqual({c.job_key: c.driver_ids for c in handoff.candidates}[R4], ())
+
+    def test_작업은_입력_날짜와_가맹점의_작업만_담는다(self):
+        handoff = self.run_with(SelectionRequest("CO1", DAY))
+        # R5(다른 날짜)와 R9(다른 가맹점)는 없다.
+        self.assertEqual([j.key for j in handoff.jobs], [R1, R2, R3, R4])
+
+    def test_확정_일정은_해제되지_않은_배정이다(self):
+        handoff = self.run_with(SelectionRequest("CO1", DAY))
+        # S1만 남는다 (S2는 해제)
+        self.assertEqual(pairs(handoff.confirmed), {S1_PAIR})
+
+    def test_전체_선별은_작업_자신의_배정을_뺀다(self):
+        handoff = self.run_with(
+            SelectionRequest("CO1", DAY), assignments=[*ASSIGNMENTS, S3, S4]
+        )
+        # R1·R3 자신의 배정(S3·S4)은 빠지고 S1만 남는다.
+        self.assertEqual(pairs(handoff.confirmed), {S1_PAIR})
+
+    def test_재선별은_대상_작업의_배정만_빼고_다른_작업의_배정은_남긴다(self):
+        assignments = [*ASSIGNMENTS, S3, S4]
+        cases = {
+            frozenset({R1}): {S1_PAIR, S4_PAIR},  # R1의 S3만 빠짐
+            frozenset({R3}): {S1_PAIR, S3_PAIR},  # R3의 S4만 빠짐
+            frozenset({R2}): {S1_PAIR, S3_PAIR, S4_PAIR},  # 배정 없는 작업 → 모두 남음
+        }
+        for targets, expected in cases.items():
+            with self.subTest(targets=targets):
+                handoff = self.run_with(
+                    SelectionRequest("CO1", DAY, target_job_keys=targets),
+                    assignments=assignments,
+                )
+                self.assertEqual(pairs(handoff.confirmed), expected)
+
+    def test_오류_결과는_작업과_확정_일정이_비어_있다(self):
+        # 오프셋 없는 약속 시각은 저장소가 읽지 못해 STORE_ERROR로 돌아온다.
+        naive = [job("R1", "INTAKE", "08:25") | {"scheduled_at": "2027-01-05T08:25:00"}]
+        cases = {
+            IssueCode.INVALID_REQUEST: self.run_with(SelectionRequest(" CO1", DAY)),
+            IssueCode.STORE_ERROR: self.run_with(
+                SelectionRequest("CO1", DAY), jobs=naive, assignments=[*ASSIGNMENTS, S3]
+            ),
+            IssueCode.UNKNOWN_TARGET_JOB: self.run_with(
+                SelectionRequest(
+                    "CO1", DAY, target_job_keys=frozenset({JobKey("R404", Leg.INTAKE)})
+                ),
+                assignments=[*ASSIGNMENTS, S3],
+            ),
+        }
+        for code, handoff in cases.items():
+            with self.subTest(code=code):
+                self.assertEqual([e.code for e in handoff.errors], [code])
+                self.assertEqual(handoff.jobs, ())
+                self.assertEqual(handoff.confirmed, ())
