@@ -20,10 +20,10 @@ from collections import Counter
 from datetime import date, datetime
 
 from features.driver.application.selection.handoff import (
-    Agent2Handoff,
-    Agent2Request,
     InputIssue,
     IssueCode,
+    SelectionHandoff,
+    SelectionRequest,
 )
 from features.driver.application.selection.load_inputs import (
     SelectionInputs,
@@ -42,18 +42,18 @@ def _key_text(key: JobKey) -> str:
     return f"{key.reservation_id}:{key.leg}"
 
 
-def _failed(request: Agent2Request, errors: list[InputIssue]) -> Agent2Handoff:
+def _failed(request: SelectionRequest, errors: list[InputIssue]) -> SelectionHandoff:
     """
     선별하지 않고 오류만 채워 돌려줌 (candidates 등은 빈 값)
     """
-    return Agent2Handoff(request.company_id, request.work_date, errors=tuple(errors))
+    return SelectionHandoff(request.company_id, request.work_date, errors=tuple(errors))
 
 
 def _invalid(ref: str, message: str) -> InputIssue:
     return InputIssue(IssueCode.INVALID_REQUEST, message, ref)
 
 
-def _check_request(request: Agent2Request) -> list[InputIssue]:
+def _check_request(request: SelectionRequest) -> list[InputIssue]:
     """
     요청 형식 확인 (값 자체는 메시지에 넣지 않고 항목 이름만 적음)
     """
@@ -107,7 +107,7 @@ def _is_naive(value: datetime) -> bool:
 
 
 async def _roster_ids(
-    drivers: DriverRepository, request: Agent2Request, inputs: SelectionInputs
+    drivers: DriverRepository, request: SelectionRequest, inputs: SelectionInputs
 ) -> frozenset[str]:
     """
     제외 기사 중 그날 근무표에 없는 기사가 있을 때만 기사 명단(가맹점 소속 기사)의 id를 조회
@@ -123,7 +123,7 @@ async def _roster_ids(
 
 
 def _check_inputs(
-    request: Agent2Request, inputs: SelectionInputs, roster_ids: frozenset[str]
+    request: SelectionRequest, inputs: SelectionInputs, roster_ids: frozenset[str]
 ) -> list[InputIssue]:
     """
     조회한 입력 확인 (저장소 구현과 무관하게 서비스에서 다시 검사)
@@ -197,12 +197,12 @@ def _check_inputs(
 
 
 async def run_selection(
-    request: Agent2Request,
+    request: SelectionRequest,
     drivers: DriverRepository,
     assignments: AssignmentRepository,
     jobs: DriverJobRepository,
     rules: PlanningRules | None = None,
-) -> Agent2Handoff:
+) -> SelectionHandoff:
     """
     가능 기사 선별을 실행해 agent 3에 넘길 데이터를 만듦
 
@@ -254,7 +254,7 @@ async def run_selection(
         confirmed,
         inputs.excluded_driver_ids,
     )
-    return Agent2Handoff(
+    return SelectionHandoff(
         company_id=request.company_id,
         work_date=request.work_date,
         candidates=result.candidates,

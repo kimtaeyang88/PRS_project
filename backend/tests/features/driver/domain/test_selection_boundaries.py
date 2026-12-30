@@ -17,7 +17,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from typing import ClassVar
 from unittest import TestCase
 
-from features.driver.application.selection.handoff import Agent2Request
+from features.driver.application.selection.handoff import SelectionRequest
 from features.driver.application.selection.select_service import run_selection
 from features.driver.domain.selection.availability import (
     merge_windows,
@@ -282,7 +282,7 @@ class OvernightConfirmedTest(TestCase):
         drivers = [DriverAvailability(d, True) for d in ("D1", "D2", "D3")]
         handoff = asyncio.run(
             run_selection(
-                Agent2Request("CO1", DAY),
+                SelectionRequest("CO1", DAY),
                 FakeDrivers(drivers),
                 FakeAssignmentsByDate(by_date),
                 FakeJobs([job]),

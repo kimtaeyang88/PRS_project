@@ -28,7 +28,7 @@ def window(start_hour: int, end_hour: int) -> WorkWindow:
     return WorkWindow(at(start_hour), at(end_hour))
 
 
-class Agent2WindowSelectionTest(TestCase):
+class WindowSelectionTest(TestCase):
     """agent 2 근무표(Agent2Availability)의 work_windows가 선별에 쓰이는지 확인"""
 
     def ids(self, job, drivers):

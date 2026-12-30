@@ -9,11 +9,11 @@
 
 1. IssueCode
     - 입력 오류 종류
-2. Agent2Request
+2. SelectionRequest
     - agent 2 실행 요청 (식별자만)
 3. InputIssue
     - 입력 오류 1건 (메시지에는 개인정보 없이 식별자만)
-4. Agent2Handoff
+4. SelectionHandoff
     - agent 3에 넘길 선별 결과 (후보, 근무표, 오류)
 """
 
@@ -38,7 +38,7 @@ class IssueCode(StrEnum):
 
 
 @dataclass(frozen=True)
-class Agent2Request:
+class SelectionRequest:
     """
     agent 2 실행 요청 (상태에는 식별자만 두고 입력은 저장소에서 다시 조회)
     """
@@ -69,7 +69,7 @@ class InputIssue:
 
 
 @dataclass(frozen=True)
-class Agent2Handoff:
+class SelectionHandoff:
     """
     agent 3에 넘길 선별 결과
 

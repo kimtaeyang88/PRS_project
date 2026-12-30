@@ -18,7 +18,10 @@ from datetime import date
 from pathlib import Path
 from unittest import TestCase, skipUnless
 
-from features.driver.application.selection.handoff import Agent2Handoff, Agent2Request
+from features.driver.application.selection.handoff import (
+    SelectionHandoff,
+    SelectionRequest,
+)
 from features.driver.application.selection.select_service import run_selection
 from features.driver.infrastructure.json_store import JsonStore
 
@@ -31,7 +34,7 @@ def key_text(key) -> str:
     return f"{key.reservation_id}:{key.leg}"
 
 
-def compare(expected: dict, result: Agent2Handoff) -> dict[str, str]:
+def compare(expected: dict, result: SelectionHandoff) -> dict[str, str]:
     """기대와 실제의 차이를 비교 항목별 문장으로 모아 돌려준다 (같으면 빈 사전).
 
     항목 이름: 작업 키("R01:INTAKE"), "jobs"(작업 목록), "unassignable", "available_count"
@@ -66,7 +69,7 @@ def compare(expected: dict, result: Agent2Handoff) -> dict[str, str]:
     return diffs
 
 
-def compare_errors(expected: dict, result: Agent2Handoff) -> list[str]:
+def compare_errors(expected: dict, result: SelectionHandoff) -> list[str]:
     """오류 시나리오: 오류 (code, ref) 목록과 '선별하지 않음'을 확인해 어긋난 내용을 문장으로 돌려준다."""
     problems = []
     wanted = [(e["code"], e["ref"]) for e in expected["errors"]]
@@ -100,11 +103,11 @@ def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def run_scenario(folder: Path) -> Agent2Handoff:
+def run_scenario(folder: Path) -> SelectionHandoff:
     """폴더의 저장소와 input.json 요청으로 선별 서비스를 실행해 넘김 데이터를 만든다."""
     store = JsonStore(folder)
     given = read_json(folder / "input.json")
-    request = Agent2Request(
+    request = SelectionRequest(
         given["company_id"],
         date.fromisoformat(given["work_date"]),
         frozenset(given["excluded_driver_ids"]),
