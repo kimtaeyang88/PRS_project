@@ -1,6 +1,6 @@
 """오류 경계 확인: 예외 전파, 개인정보 비노출, LangGraph 체크포인터 저장·복원.
 
-날짜 2027-01-05(KST), 가맹점 CO1. 저장소는 포트를 흉내 낸 가짜 또는 임시 폴더의 JsonStore를 쓴다.
+날짜 2027-01-05(KST), 가맹점 AA. 저장소는 포트를 흉내 낸 가짜 또는 임시 폴더의 JsonStore를 쓴다.
 
 1. 예외 전파: 저장소의 ValueError / FileNotFoundError는 STORE_ERROR로, 그 밖의 예외(KeyError, RuntimeError 등)는
    저장소 4곳(근무표, 기사 명단, 배정, 작업) 어디서 나도 run_selection과 선별 노드 밖으로 그대로 나감
@@ -118,8 +118,8 @@ def invoke(request, stores):
 
 
 # 제외 기사 D2는 근무표에 없어 기사 명단을 조회하게 하는 요청
-ROSTER_REQUEST = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D2"}))
-REQUEST = SelectionRequest("CO1", DAY)
+ROSTER_REQUEST = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D2"}))
+REQUEST = SelectionRequest("AA", DAY)
 
 
 class ExceptionBoundaryTest(TestCase):
@@ -276,7 +276,7 @@ class PrivacyTest(TestCase):
         ]
         d1 = DriverAvailability("D1", True, work_windows=(WorkWindow(at(5), at(19)),))
         cases = {
-            IssueCode.INVALID_REQUEST: (SelectionRequest(" CO1", DAY), Stores()),
+            IssueCode.INVALID_REQUEST: (SelectionRequest(" AA", DAY), Stores()),
             IssueCode.STORE_ERROR: (
                 REQUEST,
                 Stores({"jobs": ValueError("driver_jobs.json 값 오류")}),
@@ -290,12 +290,12 @@ class PrivacyTest(TestCase):
             IssueCode.DUPLICATE_AVAILABILITY: (REQUEST, Stores(availability=[d1, d1])),
             IssueCode.UNKNOWN_TARGET_JOB: (
                 SelectionRequest(
-                    "CO1", DAY, target_job_keys=frozenset({JobKey("R9", Leg.RELEASE)})
+                    "AA", DAY, target_job_keys=frozenset({JobKey("R9", Leg.RELEASE)})
                 ),
                 Stores(),
             ),
             IssueCode.UNKNOWN_EXCLUDED_DRIVER: (
-                SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D404"})),
+                SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D404"})),
                 Stores(),
             ),
         }
@@ -354,7 +354,7 @@ class CheckpointerTest(TestCase):
 
     def test_정상_결과를_저장하고_같은_내용으로_복원한다(self):
         request = SelectionRequest(
-            "CO1", DAY, excluded_driver_ids=frozenset({"D1"}), target_job_keys=None
+            "AA", DAY, excluded_driver_ids=frozenset({"D1"}), target_job_keys=None
         )
         # D1 제외: 후보 없음, D2는 근무표에 없어도 명단에는 있음 → 오류 아님
         original, restored_state = self.round_trip(request, Stores())
@@ -384,7 +384,7 @@ class CheckpointerTest(TestCase):
         self.assertIs(restored.candidates[0].job_key.leg, Leg.INTAKE)
 
     def test_입력_오류_결과도_복원한다(self):
-        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D404"}))
+        request = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D404"}))
         original, state = self.round_trip(request, Stores())
         restored = state["selection_handoff"]
 

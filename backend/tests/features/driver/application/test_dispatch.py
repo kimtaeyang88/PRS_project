@@ -26,7 +26,7 @@ B = JobKey("B", Leg.INTAKE)
 def request(**kwargs) -> DispatchRequest:
     base = {
         "run_id": "run-1",
-        "company_id": "CO1",
+        "company_id": "AA",
         "work_date": DAY,
         "trigger": DispatchTrigger.SAME_DAY,
     }
@@ -38,7 +38,7 @@ class ToSelectionRequestTest(TestCase):
         got = to_selection_request(
             request(excluded_driver_ids=frozenset({"D9"}), target_job_keys=None)
         )
-        self.assertEqual(got.company_id, "CO1")
+        self.assertEqual(got.company_id, "AA")
         self.assertEqual(got.work_date, DAY)
         self.assertEqual(got.excluded_driver_ids, frozenset({"D9"}))
         self.assertIsNone(got.target_job_keys)
@@ -68,7 +68,7 @@ class ToRecommendationInputTest(TestCase):
             DriverJob("B", Leg.INTAKE, Terminal.T1, at(9)),  # 가능 기사 0명
         )
         return SelectionHandoff(
-            "CO1",
+            "AA",
             DAY,
             candidates=(JobCandidates(A, ("D1", "D2")), JobCandidates(B, ())),
             available_count=2,

@@ -1,6 +1,6 @@
 """기사 배정 흐름 테스트용 작은 샘플 (코드로 만든 데이터, 로컬 더미 파일에 의존하지 않음)
 
-날짜 2026-12-30(KST), 가맹점 CO1.
+날짜 2026-12-30(KST), 가맹점 AA.
 """
 
 from datetime import date
@@ -27,7 +27,7 @@ from features.driver.infrastructure.langgraph.recommendation.checkpoint import (
 from tests.features.driver.recommendation_samples import at
 
 DAY = date(2026, 12, 30)
-COMPANY = "CO1"
+COMPANY = "AA"
 
 OUT = JobKey("OUT", Leg.RELEASE)
 A = JobKey("A", Leg.INTAKE)

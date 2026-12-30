@@ -17,6 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 from features.driver.application.dispatch import (
+    DispatchRequest,
     DispatchStage,
     DispatchTrigger,
     NotWaitingError,
@@ -41,6 +42,7 @@ from tests.features.driver.recommendation_samples import (
     drivers_of,
 )
 from tests.features.driver.workflow.samples import (
+    DAY,
     OUT,
     A,
     B,
@@ -208,6 +210,66 @@ class InputErrorTest(IsolatedAsyncioTestCase):
         store.roster.add("D404")
         done = await engine.resume("run-1", "retry")
         self.assertEqual(len(done.warnings), 1)  # 오류가 풀린 선별에서 한 번만
+
+
+class CompanyCodeTest(IsolatedAsyncioTestCase):
+    """가맹점 코드 규칙(영문 대문자 2자리)에 맞지 않는 요청은 입력 오류로 review_input에서 멈춘다."""
+
+    BAD = ("aa", "ABC", "A1", "AA1", "A", "")
+
+    def bad_request(self, company_id, trigger):
+        return DispatchRequest("run-1", company_id, DAY, trigger)
+
+    async def test_당일_흐름은_선별에서_입력_오류로_멈춘다(self):
+        for company_id in self.BAD:
+            with self.subTest(company_id=company_id):
+                store = plain_store()
+                stopped = await create_engine(store).run(
+                    self.bad_request(company_id, DispatchTrigger.SAME_DAY)
+                )
+                self.assertIs(stopped.stage, DispatchStage.REVIEW_INPUT)
+                self.assertEqual(
+                    [(e.code, e.ref) for e in stopped.errors],
+                    [(IssueCode.INVALID_REQUEST, "company_id")],
+                )
+                self.assertIsNone(stopped.plan)
+                # 요청이 잘못이면 선별은 저장소를 읽지 않는다
+                self.assertEqual(store.availability_reads, 0)
+
+    async def test_전날_흐름은_인원_확정_뒤_선별에서_입력_오류로_멈춘다(self):
+        for company_id in self.BAD:
+            with self.subTest(company_id=company_id):
+                engine = create_engine(plain_store())
+                first = await engine.run(
+                    self.bad_request(company_id, DispatchTrigger.DAY_AHEAD)
+                )
+                self.assertIs(first.stage, DispatchStage.CONFIRM_HEADCOUNT)
+                stopped = await engine.resume("run-1", 3)
+                self.assertIs(stopped.stage, DispatchStage.REVIEW_INPUT)
+                self.assertEqual(
+                    [(e.code, e.ref) for e in stopped.errors],
+                    [(IssueCode.INVALID_REQUEST, "company_id")],
+                )
+                self.assertIsNone(stopped.plan)
+
+    async def test_cancel이면_추천_없이_끝나고_retry는_다시_멈춘다(self):
+        engine = create_engine(plain_store())
+        await engine.run(self.bad_request("aa", DispatchTrigger.SAME_DAY))
+        again = await engine.resume("run-1", "retry")
+        self.assertIs(again.stage, DispatchStage.REVIEW_INPUT)
+        done = await engine.resume("run-1", "cancel")
+        self.assertIs(done.stage, DispatchStage.DONE)
+        self.assertIsNone(done.plan)
+        self.assertEqual([e.code for e in done.errors], [IssueCode.INVALID_REQUEST])
+
+    async def test_규칙에_맞는_코드는_끝까지_간다(self):
+        for company_id in ("AA", "ZZ"):
+            with self.subTest(company_id=company_id):
+                done = await create_engine(plain_store()).run(
+                    self.bad_request(company_id, DispatchTrigger.SAME_DAY)
+                )
+                self.assertIs(done.stage, DispatchStage.DONE)
+                self.assertEqual(done.errors, ())
 
 
 class ZeroCandidateTest(IsolatedAsyncioTestCase):

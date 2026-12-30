@@ -22,13 +22,11 @@ def write_folder(folder: Path) -> None:
     """D1 한 명, 09:00 입고 A 한 건짜리 JSON 폴더"""
     window = {"start": f"{D}T05:00:00+09:00", "end": f"{D}T19:00:00+09:00"}
     tables = {
-        "drivers.json": [
-            {"id": "D1", "company_id": "CO1", "name": "이름", "phone": ""}
-        ],
+        "drivers.json": [{"id": "D1", "company_id": "AA", "name": "이름", "phone": ""}],
         "driver_availability.json": [
             {
                 "driver_id": "D1",
-                "company_id": "CO1",
+                "company_id": "AA",
                 "work_date": D,
                 "available": True,
                 "shift": "ALL_DAY",
@@ -38,7 +36,7 @@ def write_folder(folder: Path) -> None:
         "driver_jobs.json": [
             {
                 "reservation_id": "A",
-                "company_id": "CO1",
+                "company_id": "AA",
                 "work_date": D,
                 "leg": "INTAKE",
                 "terminal": "T1",
@@ -69,7 +67,7 @@ class DriverWiringTest(TestCase):
             engine = create_dispatch_engine(data_dir=Path(tmp))
             request = DispatchRequest(
                 "run-1",
-                "CO1",
+                "AA",
                 date(2026, 12, 30),
                 DispatchTrigger.SAME_DAY,
             )
@@ -79,6 +77,35 @@ class DriverWiringTest(TestCase):
         self.assertEqual(
             [r.assignment.driver_id for r in done.plan.recommendations], ["D1"]
         )
+
+    def test_JSON_폴더_흐름은_규칙에_맞지_않는_가맹점_코드를_입력_오류로_멈춘다(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_folder(Path(tmp))
+            engine = create_dispatch_engine(data_dir=Path(tmp))
+            for company_id in ("aa", "ABC", "A1"):
+                with self.subTest(company_id=company_id):
+                    request = DispatchRequest(
+                        f"run-{company_id}",
+                        company_id,
+                        date(2026, 12, 30),
+                        DispatchTrigger.SAME_DAY,
+                    )
+                    stopped = asyncio.run(engine.run(request))
+                    self.assertIs(stopped.stage, DispatchStage.REVIEW_INPUT)
+                    self.assertEqual(
+                        [(e.code.value, e.ref) for e in stopped.errors],
+                        [("INVALID_REQUEST", "company_id")],
+                    )
+
+    def test_JSON_폴더의_가맹점_코드가_규칙에_맞지_않으면_엔진을_만들_때_거부한다(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_folder(Path(tmp))
+            path = Path(tmp) / "drivers.json"
+            rows = json.loads(path.read_text(encoding="utf-8"))
+            rows[0]["company_id"] = "co1"
+            path.write_text(json.dumps(rows), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "drivers.json.*company_id"):
+                create_dispatch_engine(data_dir=Path(tmp))
 
     def test_키가_없으면_실행_기록_콜백이_없다(self):
         self.assertEqual(_langfuse_callbacks(), ())

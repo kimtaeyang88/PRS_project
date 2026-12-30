@@ -27,14 +27,14 @@ DAY = date(2027, 1, 5)
 OTHER_DAY = date(2027, 1, 6)
 
 DRIVERS = [
-    {"id": "D1", "company_id": "CO1", "name": "기사1", "phone": "010-1"},
-    {"id": "D2", "company_id": "CO1", "name": "기사2", "phone": ""},
-    {"id": "D9", "company_id": "CO2", "name": "기사9", "phone": "010-9"},
+    {"id": "D1", "company_id": "AA", "name": "기사1", "phone": "010-1"},
+    {"id": "D2", "company_id": "AA", "name": "기사2", "phone": ""},
+    {"id": "D9", "company_id": "AB", "name": "기사9", "phone": "010-9"},
 ]
 AVAILABILITY = [
     {
         "driver_id": "D1",
-        "company_id": "CO1",
+        "company_id": "AA",
         "work_date": "2027-01-05",
         "available": True,
         "shift": "MORNING",
@@ -44,7 +44,7 @@ AVAILABILITY = [
     },
     {
         "driver_id": "D2",
-        "company_id": "CO1",
+        "company_id": "AA",
         "work_date": "2027-01-05",
         "available": False,
         "shift": "ALL_DAY",
@@ -54,7 +54,7 @@ AVAILABILITY = [
     },
     {
         "driver_id": "D2",
-        "company_id": "CO1",
+        "company_id": "AA",
         "work_date": "2027-01-06",
         "available": True,
         "shift": "ALL_DAY",
@@ -64,7 +64,7 @@ AVAILABILITY = [
     },
     {
         "driver_id": "D9",
-        "company_id": "CO2",
+        "company_id": "AB",
         "work_date": "2027-01-05",
         "available": True,
         "shift": "ALL_DAY",
@@ -76,7 +76,7 @@ AVAILABILITY = [
 JOBS = [
     {
         "reservation_id": "R1",
-        "company_id": "CO1",
+        "company_id": "AA",
         "work_date": "2027-01-05",
         "leg": "INTAKE",
         "terminal": "T1",
@@ -85,7 +85,7 @@ JOBS = [
     },
     {
         "reservation_id": "R2",
-        "company_id": "CO1",
+        "company_id": "AA",
         "work_date": "2027-01-05",
         "leg": "RELEASE",
         "terminal": "T2",
@@ -94,7 +94,7 @@ JOBS = [
     },
     {
         "reservation_id": "R3",
-        "company_id": "CO1",
+        "company_id": "AA",
         "work_date": "2027-01-06",
         "leg": "INTAKE",
         "terminal": "T1",
@@ -103,7 +103,7 @@ JOBS = [
     },
     {
         "reservation_id": "R9",
-        "company_id": "CO2",
+        "company_id": "AB",
         "work_date": "2027-01-05",
         "leg": "INTAKE",
         "terminal": "T1",
@@ -114,7 +114,7 @@ JOBS = [
 ASSIGNMENTS = [
     {
         "id": "A1",
-        "company_id": "CO1",
+        "company_id": "AA",
         "work_date": "2027-01-05",
         "driver_id": "D1",
         "reservation_id": "OLD",
@@ -127,7 +127,7 @@ ASSIGNMENTS = [
     },
     {
         "id": "A2",
-        "company_id": "CO1",
+        "company_id": "AA",
         "work_date": "2027-01-06",
         "driver_id": "D1",
         "reservation_id": "NEXT",
@@ -140,7 +140,7 @@ ASSIGNMENTS = [
     },
     {
         "id": "A9",
-        "company_id": "CO2",
+        "company_id": "AB",
         "work_date": "2027-01-05",
         "driver_id": "D9",
         "reservation_id": "OTHER",
@@ -203,19 +203,19 @@ class JsonStoreTestCase(TestCase):
 
 class ReadTest(JsonStoreTestCase):
     def test_기사는_가맹점으로_거른다(self):
-        drivers = run(JsonStore(self.dir).list_drivers("CO1"))
+        drivers = run(JsonStore(self.dir).list_drivers("AA"))
         self.assertEqual(
             drivers, [Driver("D1", "기사1", "010-1"), Driver("D2", "기사2", "")]
         )
         self.assertEqual(drivers[0].phone, "010-1")
         self.assertEqual(drivers[1].phone, "")
         self.assertEqual(
-            [d.driver_id for d in run(JsonStore(self.dir).list_drivers("CO2"))], ["D9"]
+            [d.driver_id for d in run(JsonStore(self.dir).list_drivers("AB"))], ["D9"]
         )
-        self.assertEqual(run(JsonStore(self.dir).list_drivers("CO3")), [])
+        self.assertEqual(run(JsonStore(self.dir).list_drivers("AC")), [])
 
     def test_근무표는_가맹점과_날짜로_거르고_근무_구간을_담는다(self):
-        rows = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        rows = run(JsonStore(self.dir).list_availability("AA", DAY))
         self.assertEqual(
             rows,
             [
@@ -224,10 +224,10 @@ class ReadTest(JsonStoreTestCase):
             ],
         )
         self.assertTrue(all(isinstance(r, DriverAvailability) for r in rows))
-        other = run(JsonStore(self.dir).list_availability("CO1", OTHER_DAY))
+        other = run(JsonStore(self.dir).list_availability("AA", OTHER_DAY))
         self.assertEqual([r.driver_id for r in other], ["D2"])
         self.assertEqual(
-            run(JsonStore(self.dir).list_availability("CO1", date(2027, 2, 1))), []
+            run(JsonStore(self.dir).list_availability("AA", date(2027, 2, 1))), []
         )
 
     def test_출근_가능한_행에_work_windows_열이_없으면_저장소_오류다(self):
@@ -236,14 +236,14 @@ class ReadTest(JsonStoreTestCase):
             [
                 {
                     "driver_id": "D1",
-                    "company_id": "CO1",
+                    "company_id": "AA",
                     "work_date": "2027-01-05",
                     "available": True,
                 }
             ],
         )
         with self.assertRaises(ValueError) as caught:
-            run(JsonStore(self.dir).list_availability("CO1", DAY))
+            run(JsonStore(self.dir).list_availability("AA", DAY))
         # 메시지에는 파일·행 식별자와 열 이름만 담는다
         self.assertEqual(
             str(caught.exception),
@@ -256,20 +256,20 @@ class ReadTest(JsonStoreTestCase):
             [
                 {
                     "driver_id": "D1",
-                    "company_id": "CO1",
+                    "company_id": "AA",
                     "work_date": "2027-01-05",
                     "available": False,
                 },
                 {
                     "driver_id": "D2",
-                    "company_id": "CO1",
+                    "company_id": "AA",
                     "work_date": "2027-01-05",
                     "available": True,
                     "work_windows": [],
                 },
             ],
         )
-        rows = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        rows = run(JsonStore(self.dir).list_availability("AA", DAY))
         self.assertEqual(
             rows,
             [
@@ -283,9 +283,9 @@ class ReadTest(JsonStoreTestCase):
             "driver_availability.json",
             [{**AVAILABILITY[0], "work_start": "05:00", "work_end": "11:00"}],
         )
-        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        (found,) = run(JsonStore(self.dir).list_availability("AA", DAY))
         self.write("driver_availability.json", [AVAILABILITY[0]])
-        (plain,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        (plain,) = run(JsonStore(self.dir).list_availability("AA", DAY))
         # 옛 열이 있어도 없는 것과 같다 (work_windows 열의 구간만 쓴다)
         self.assertEqual(found, plain)
         self.assertEqual(len(found.work_windows), 1)
@@ -307,7 +307,7 @@ class ReadTest(JsonStoreTestCase):
             "driver_availability.json",
             [{**AVAILABILITY[0], "work_windows": windows}],
         )
-        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        (found,) = run(JsonStore(self.dir).list_availability("AA", DAY))
         self.assertEqual(found.work_windows, (win(5, 9), win(14, 16)))
 
     def test_자정을_넘는_구간은_시작일의_근무로_읽는다(self):
@@ -319,7 +319,7 @@ class ReadTest(JsonStoreTestCase):
             "driver_availability.json",
             [{**AVAILABILITY[0], "work_windows": [night]}],
         )
-        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        (found,) = run(JsonStore(self.dir).list_availability("AA", DAY))
         self.assertEqual(
             found.work_windows,
             (WorkWindow(at(22), at(2, 0, OTHER_DAY)),),
@@ -335,7 +335,7 @@ class ReadTest(JsonStoreTestCase):
             "driver_availability.json",
             [{**AVAILABILITY[0], "work_windows": [utc]}],
         )
-        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        (found,) = run(JsonStore(self.dir).list_availability("AA", DAY))
         self.assertEqual(found.work_windows[0].start, at(5))
 
     def test_근무_구간이_빈_목록이면_구간_없음이다(self):
@@ -343,11 +343,11 @@ class ReadTest(JsonStoreTestCase):
             "driver_availability.json",
             [{**AVAILABILITY[0], "work_windows": []}],
         )
-        (found,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
+        (found,) = run(JsonStore(self.dir).list_availability("AA", DAY))
         self.assertEqual(found.work_windows, ())
 
     def test_작업은_가맹점과_날짜로_거르고_변환한다(self):
-        jobs = run(JsonStore(self.dir).list_jobs("CO1", DAY))
+        jobs = run(JsonStore(self.dir).list_jobs("AA", DAY))
         self.assertEqual(
             jobs,
             [
@@ -358,12 +358,12 @@ class ReadTest(JsonStoreTestCase):
         self.assertEqual(
             [
                 j.reservation_id
-                for j in run(JsonStore(self.dir).list_jobs("CO1", OTHER_DAY))
+                for j in run(JsonStore(self.dir).list_jobs("AA", OTHER_DAY))
             ],
             ["R3"],
         )
         self.assertEqual(
-            [j.reservation_id for j in run(JsonStore(self.dir).list_jobs("CO2", DAY))],
+            [j.reservation_id for j in run(JsonStore(self.dir).list_jobs("AB", DAY))],
             ["R9"],
         )
 
@@ -371,14 +371,12 @@ class ReadTest(JsonStoreTestCase):
         # UTC 표기라 약속 시각의 날짜(01-04)가 다르지만 work_date 열이 01-05이면 01-05 작업
         rows = [{**JOBS[0], "scheduled_at": "2027-01-04T15:00:00+00:00"}]
         self.write("driver_jobs.json", rows)
-        (job,) = run(JsonStore(self.dir).list_jobs("CO1", DAY))
+        (job,) = run(JsonStore(self.dir).list_jobs("AA", DAY))
         self.assertEqual(job.scheduled_at, at(0))
-        self.assertEqual(
-            run(JsonStore(self.dir).list_jobs("CO1", date(2027, 1, 4))), []
-        )
+        self.assertEqual(run(JsonStore(self.dir).list_jobs("AA", date(2027, 1, 4))), [])
 
     def test_배정은_가맹점과_날짜로_거르고_변환한다(self):
-        (found,) = run(JsonStore(self.dir).list_by_date("CO1", DAY))
+        (found,) = run(JsonStore(self.dir).list_by_date("AA", DAY))
         self.assertEqual(found.assignment_id, "A1")
         self.assertEqual(found.assigned_by, "M1")
         self.assertEqual(found.status, AssignmentStatus.COMPLETED)
@@ -392,28 +390,28 @@ class ReadTest(JsonStoreTestCase):
         )
         ids = [
             a.assignment_id
-            for a in run(JsonStore(self.dir).list_by_date("CO1", OTHER_DAY))
+            for a in run(JsonStore(self.dir).list_by_date("AA", OTHER_DAY))
         ]
         self.assertEqual(ids, ["A2"])
         ids = [
-            a.assignment_id for a in run(JsonStore(self.dir).list_by_date("CO2", DAY))
+            a.assignment_id for a in run(JsonStore(self.dir).list_by_date("AB", DAY))
         ]
         self.assertEqual(ids, ["A9"])
 
     def test_해제된_배정도_조회한다(self):
         rows = [{**ASSIGNMENTS[0], "status": "RELEASED"}]
         self.write("assignments.json", rows)
-        (found,) = run(JsonStore(self.dir).list_by_date("CO1", DAY))
+        (found,) = run(JsonStore(self.dir).list_by_date("AA", DAY))
         self.assertEqual(found.status, AssignmentStatus.RELEASED)
 
     def test_배정_파일을_생략하면_빈_테이블이다(self):
         (self.dir / "assignments.json").unlink()
         store = JsonStore(self.dir)
-        self.assertEqual(run(store.list_by_date("CO1", DAY)), [])
+        self.assertEqual(run(store.list_by_date("AA", DAY)), [])
 
     def test_파일의_행_순서를_유지한다(self):
         ids = [
-            r.driver_id for r in run(JsonStore(self.dir).list_availability("CO1", DAY))
+            r.driver_id for r in run(JsonStore(self.dir).list_availability("AA", DAY))
         ]
         self.assertEqual(ids, ["D1", "D2"])
 
@@ -445,7 +443,7 @@ class ErrorTest(JsonStoreTestCase):
             "driver_jobs.json", [{**JOBS[0], "scheduled_at": "2027-01-05T09:00:00"}]
         )
         with self.assertRaises(ValueError):
-            run(JsonStore(self.dir).list_jobs("CO1", DAY))
+            run(JsonStore(self.dir).list_jobs("AA", DAY))
 
     def test_배정의_오프셋_없는_시각도_거부한다(self):
         for column in ("start", "end"):
@@ -455,7 +453,7 @@ class ErrorTest(JsonStoreTestCase):
                     [{**ASSIGNMENTS[0], column: "2027-01-05T08:00"}],
                 )
                 with self.assertRaises(ValueError):
-                    run(JsonStore(self.dir).list_by_date("CO1", DAY))
+                    run(JsonStore(self.dir).list_by_date("AA", DAY))
 
     def test_알_수_없는_enum_값은_거부한다(self):
         cases = {
@@ -473,14 +471,14 @@ class ErrorTest(JsonStoreTestCase):
             with self.subTest(name=name):
                 self.write(name, rows)
                 with self.assertRaises(ValueError):
-                    run(getattr(JsonStore(self.dir), method)("CO1", DAY))
+                    run(getattr(JsonStore(self.dir), method)("AA", DAY))
 
     def test_잘못된_출근_값은_거부한다(self):
         self.write(
             "driver_availability.json", [{**AVAILABILITY[0], "available": "false"}]
         )
         with self.assertRaises(ValueError):
-            run(JsonStore(self.dir).list_availability("CO1", DAY))
+            run(JsonStore(self.dir).list_availability("AA", DAY))
 
     def test_잘못된_근무_구간은_거부한다(self):
         good = {
@@ -515,20 +513,20 @@ class ErrorTest(JsonStoreTestCase):
                     [{**AVAILABILITY[0], "work_windows": windows}],
                 )
                 with self.assertRaises(ValueError):
-                    run(JsonStore(self.dir).list_availability("CO1", DAY))
+                    run(JsonStore(self.dir).list_availability("AA", DAY))
 
     def test_다른_가맹점의_잘못된_행은_읽지_않는다(self):
         self.write(
             "driver_jobs.json",
             [JOBS[0], {**JOBS[3], "scheduled_at": "2027-01-05T09:00:00"}],
         )
-        self.assertEqual(len(run(JsonStore(self.dir).list_jobs("CO1", DAY))), 1)
+        self.assertEqual(len(run(JsonStore(self.dir).list_jobs("AA", DAY))), 1)
 
     def test_필수_열이_없으면_거부한다(self):
         row = {k: v for k, v in JOBS[0].items() if k != "terminal"}
         self.write("driver_jobs.json", [row])
         with self.assertRaises(ValueError):
-            run(JsonStore(self.dir).list_jobs("CO1", DAY))
+            run(JsonStore(self.dir).list_jobs("AA", DAY))
 
     def test_행_목록이_아니면_거부한다(self):
         self.write("drivers.json", {"id": "D1"})
@@ -555,11 +553,28 @@ class ValidationTest(JsonStoreTestCase):
 
     def test_company_id가_문자열이_아니면_거부한다(self):
         for name, rows in TABLES.items():
-            for bad in (1, None, ["CO1"]):
+            for bad in (1, None, ["AA"]):
                 with self.subTest(name=name, bad=bad):
                     self.write(name, [{**rows[0], "company_id": bad}, *rows[1:]])
                     with self.assertRaisesRegex(ValueError, f"{name}.*company_id"):
                         JsonStore(self.dir)
+
+    def test_company_id가_가맹점_코드_규칙에_맞지_않으면_거부한다(self):
+        # 영문 대문자 2자리가 아닌 값 (소문자, 3자리, 숫자 포함, 한 자리, 빈 값, 개행)
+        for name, rows in TABLES.items():
+            for bad in ("aa", "ABC", "A1", "AA1", "A", "", "AA\n"):
+                with self.subTest(name=name, bad=bad):
+                    self.write(name, [{**rows[0], "company_id": bad}, *rows[1:]])
+                    with self.assertRaisesRegex(
+                        ValueError, f"{name}.*company_id"
+                    ) as caught:
+                        JsonStore(self.dir)
+                    # 메시지는 위치(파일·행 식별자)와 열 이름뿐이고 값은 붙지 않는다
+                    self.assertTrue(
+                        str(caught.exception).endswith(
+                            ": company_id는 영문 대문자 2자리여야 합니다"
+                        )
+                    )
 
     def test_company_id_열이_없으면_거부한다(self):
         for name, rows in TABLES.items():
@@ -621,7 +636,7 @@ class ValidationTest(JsonStoreTestCase):
                     JsonStore(self.dir)
 
     def test_다른_가맹점에만_있는_기사의_행은_거부한다(self):
-        # D9는 CO2의 기사이므로 CO1의 근무표 / 배정에 쓸 수 없다
+        # D9는 AB의 기사이므로 AA의 근무표 / 배정에 쓸 수 없다
         cases = {
             "driver_availability.json": AVAILABILITY[0],
             "assignments.json": ASSIGNMENTS[0],
@@ -633,7 +648,7 @@ class ValidationTest(JsonStoreTestCase):
                     JsonStore(self.dir)
 
     def test_기사_행에_id가_없으면_거부한다(self):
-        self.write("drivers.json", [{"company_id": "CO1", "name": "기사"}])
+        self.write("drivers.json", [{"company_id": "AA", "name": "기사"}])
         with self.assertRaisesRegex(ValueError, "drivers.json.*id"):
             JsonStore(self.dir)
 
@@ -666,7 +681,7 @@ class ValidationTest(JsonStoreTestCase):
         self.write("assignments.json", [row])
         store = JsonStore(self.dir)
         with self.assertRaisesRegex(ValueError, "필수 열이 없습니다: end"):
-            run(store.list_by_date("CO1", DAY))
+            run(store.list_by_date("AA", DAY))
 
     def test_같은_가맹점의_같은_기사_id가_두_번_있으면_거부한다(self):
         for rows in (
@@ -680,7 +695,7 @@ class ValidationTest(JsonStoreTestCase):
                 message = str(caught.exception)
                 self.assertIn("drivers.json", message)
                 self.assertIn("같은 행이 두 번", message)
-                self.assertIn("company_id=CO1", message)
+                self.assertIn("company_id=AA", message)
                 for secret in ("010-1", "기사1", "다른이름"):
                     self.assertNotIn(secret, message)
 
@@ -690,29 +705,29 @@ class ValidationTest(JsonStoreTestCase):
             JsonStore(self.dir)
         self.assertEqual(
             str(caught.exception),
-            "drivers.json 행 id=D2: 같은 행이 두 번 있습니다 (company_id=CO1, id=D2)",
+            "drivers.json 행 id=D2: 같은 행이 두 번 있습니다 (company_id=AA, id=D2)",
         )
 
     def test_다른_가맹점이면_같은_기사_id도_통과한다(self):
-        self.write("drivers.json", [*DRIVERS, {**DRIVERS[0], "company_id": "CO2"}])
+        self.write("drivers.json", [*DRIVERS, {**DRIVERS[0], "company_id": "AB"}])
         store = JsonStore(self.dir)
         self.assertEqual(
-            [d.driver_id for d in run(store.list_drivers("CO2"))], ["D9", "D1"]
+            [d.driver_id for d in run(store.list_drivers("AB"))], ["D9", "D1"]
         )
 
     def test_올바른_데이터는_통과한다(self):
         store = JsonStore(self.dir)
-        self.assertEqual(len(run(store.list_availability("CO1", DAY))), 2)
+        self.assertEqual(len(run(store.list_availability("AA", DAY))), 2)
 
     def test_근무표_저장은_등록되지_않은_기사를_거부하고_아무것도_바꾸지_않는다(self):
         store = JsonStore(self.dir)
-        before = run(store.list_availability("CO1", DAY))
+        before = run(store.list_availability("AA", DAY))
         for driver_id in ("D404", "D9"):  # D9는 다른 가맹점 기사
             with self.subTest(driver_id=driver_id):
                 with self.assertRaisesRegex(ValueError, driver_id):
                     run(
                         store.save_availability(
-                            "CO1",
+                            "AA",
                             DAY,
                             [
                                 DriverAvailability(
@@ -724,20 +739,20 @@ class ValidationTest(JsonStoreTestCase):
                             ],
                         )
                     )
-                self.assertEqual(run(store.list_availability("CO1", DAY)), before)
+                self.assertEqual(run(store.list_availability("AA", DAY)), before)
 
     def test_근무표_저장은_새로_등록한_기사를_받는다(self):
         store = JsonStore(self.dir)
-        run(store.add_drivers("CO1", [Driver("D5", "기사5")]))
+        run(store.add_drivers("AA", [Driver("D5", "기사5")]))
         run(
             store.save_availability(
-                "CO1",
+                "AA",
                 DAY,
                 [DriverAvailability("D5", True, work_windows=(win(9, 18),))],
             )
         )
         self.assertEqual(
-            [r.driver_id for r in run(store.list_availability("CO1", DAY))], ["D5"]
+            [r.driver_id for r in run(store.list_availability("AA", DAY))], ["D5"]
         )
 
     def test_배정_저장은_등록되지_않은_기사를_거부하고_아무것도_저장하지_않는다(self):
@@ -747,7 +762,7 @@ class ValidationTest(JsonStoreTestCase):
                 with self.assertRaisesRegex(ValueError, driver_id):
                     run(
                         store.save_all(
-                            "CO1",
+                            "AA",
                             DAY,
                             [
                                 assignment("A3", "R1"),
@@ -755,7 +770,7 @@ class ValidationTest(JsonStoreTestCase):
                             ],
                         )
                     )
-                ids = [a.assignment_id for a in run(store.list_by_date("CO1", DAY))]
+                ids = [a.assignment_id for a in run(store.list_by_date("AA", DAY))]
                 self.assertEqual(ids, ["A1"])
 
     def test_배정_저장은_종료가_시작보다_늦지_않으면_거부하고_아무것도_저장하지_않는다(
@@ -775,12 +790,12 @@ class ValidationTest(JsonStoreTestCase):
                     AssignmentStatus.PENDING,
                 )
                 with self.assertRaises(ValueError) as caught:
-                    run(store.save_all("CO1", DAY, [assignment("A3", "R1"), bad]))
+                    run(store.save_all("AA", DAY, [assignment("A3", "R1"), bad]))
                 self.assertEqual(
                     str(caught.exception),
                     "assignments.json 저장 행 id=A4: 종료 시각이 시작 시각보다 늦어야 합니다",
                 )
-                ids = [a.assignment_id for a in run(store.list_by_date("CO1", DAY))]
+                ids = [a.assignment_id for a in run(store.list_by_date("AA", DAY))]
                 self.assertEqual(ids, ["A1"])
 
 
@@ -795,11 +810,11 @@ class ErrorMessageTest(JsonStoreTestCase):
         return str(caught.exception)
 
     def test_필수_열이_없으면_파일_열_행_식별자만_알린다(self):
-        row = {"id": "D1", "company_id": "CO1", "phone": self.SECRET}
+        row = {"id": "D1", "company_id": "AA", "phone": self.SECRET}
         self.write("drivers.json", [row])
         self.write("driver_availability.json", [])
         self.write("assignments.json", [])
-        message = self.message_of(lambda: run(JsonStore(self.dir).list_drivers("CO1")))
+        message = self.message_of(lambda: run(JsonStore(self.dir).list_drivers("AA")))
         self.assertIn("drivers.json", message)
         self.assertIn("name", message)
         self.assertIn("D1", message)
@@ -819,7 +834,7 @@ class ErrorMessageTest(JsonStoreTestCase):
             with self.subTest(name=name):
                 self.write("driver_jobs.json", [row])
                 message = self.message_of(
-                    lambda: run(JsonStore(self.dir).list_jobs("CO1", DAY))
+                    lambda: run(JsonStore(self.dir).list_jobs("AA", DAY))
                 )
                 self.assertIn("driver_jobs.json", message)
                 self.assertIn("R1", message)
@@ -852,7 +867,7 @@ class ErrorMessageTest(JsonStoreTestCase):
             with self.subTest(name=name):
                 self.write("driver_availability.json", [row])
                 message = self.message_of(
-                    lambda: run(JsonStore(self.dir).list_availability("CO1", DAY))
+                    lambda: run(JsonStore(self.dir).list_availability("AA", DAY))
                 )
                 self.assertIn("driver_availability.json", message)
                 self.assertIn("D1", message)
@@ -869,7 +884,7 @@ class ErrorMessageTest(JsonStoreTestCase):
             with self.subTest(name=name):
                 self.write("assignments.json", [row])
                 message = self.message_of(
-                    lambda: run(JsonStore(self.dir).list_by_date("CO1", DAY))
+                    lambda: run(JsonStore(self.dir).list_by_date("AA", DAY))
                 )
                 self.assertIn("assignments.json", message)
                 self.assertIn("A1", message)
@@ -890,20 +905,20 @@ class MemoryWriteTest(JsonStoreTestCase):
     def test_기사를_등록하되_같은_번호는_그대로_둔다(self):
         store = JsonStore(self.dir)
         before = self.snapshot()
-        run(store.add_drivers("CO1", [Driver("D1", "새이름"), Driver("D3", "기사3")]))
-        drivers = run(store.list_drivers("CO1"))
+        run(store.add_drivers("AA", [Driver("D1", "새이름"), Driver("D3", "기사3")]))
+        drivers = run(store.list_drivers("AA"))
         self.assertEqual([d.driver_id for d in drivers], ["D1", "D2", "D3"])
         self.assertEqual(drivers[0].name, "기사1")
-        self.assertEqual(run(store.list_drivers("CO2"))[0].driver_id, "D9")
+        self.assertEqual(run(store.list_drivers("AB"))[0].driver_id, "D9")
         self.assertEqual(self.snapshot(), before)
 
     def test_다른_가맹점에는_같은_번호도_등록한다(self):
         store = JsonStore(self.dir)
-        run(store.add_drivers("CO2", [Driver("D1", "다른 가맹점 기사")]))
+        run(store.add_drivers("AB", [Driver("D1", "다른 가맹점 기사")]))
         self.assertEqual(
-            [d.driver_id for d in run(store.list_drivers("CO2"))], ["D9", "D1"]
+            [d.driver_id for d in run(store.list_drivers("AB"))], ["D9", "D1"]
         )
-        self.assertEqual(run(store.list_drivers("CO1"))[0].name, "기사1")
+        self.assertEqual(run(store.list_drivers("AA"))[0].name, "기사1")
 
     def test_근무표_저장은_근무_구간이_없는_근무표도_빈_목록_열로_저장해_다시_읽는다(
         self,
@@ -912,7 +927,7 @@ class MemoryWriteTest(JsonStoreTestCase):
         store = JsonStore(self.dir)
         run(
             store.save_availability(
-                "CO1",
+                "AA",
                 DAY,
                 [
                     DriverAvailability("D2", True, work_windows=(win(9, 18),)),
@@ -921,7 +936,7 @@ class MemoryWriteTest(JsonStoreTestCase):
             )
         )
         self.assertEqual(
-            run(store.list_availability("CO1", DAY)),
+            run(store.list_availability("AA", DAY)),
             [
                 DriverAvailability("D2", True, Shift.ALL_DAY, (win(9, 18),)),
                 DriverAvailability("D1", True, Shift.MORNING, ()),
@@ -934,7 +949,7 @@ class MemoryWriteTest(JsonStoreTestCase):
         store = JsonStore(self.dir)
         run(
             store.save_availability(
-                "CO1",
+                "AA",
                 DAY,
                 [
                     DriverAvailability("D1", False, Shift.AFTERNOON),
@@ -943,7 +958,7 @@ class MemoryWriteTest(JsonStoreTestCase):
             )
         )
         self.assertEqual(
-            run(store.list_availability("CO1", DAY)),
+            run(store.list_availability("AA", DAY)),
             [
                 DriverAvailability("D1", False, Shift.AFTERNOON, ()),
                 DriverAvailability("D2", True, Shift.ALL_DAY, ()),
@@ -954,7 +969,7 @@ class MemoryWriteTest(JsonStoreTestCase):
         self,
     ):
         store = JsonStore(self.dir)
-        before = run(store.list_availability("CO1", DAY))
+        before = run(store.list_availability("AA", DAY))
         # 시작 2027-01-04 23:59:59 KST는 전날, 시작 2027-01-06 00:00 KST는 다음날의 근무
         for start in (
             datetime(2027, 1, 4, 23, 59, 59, tzinfo=KST),
@@ -966,12 +981,12 @@ class MemoryWriteTest(JsonStoreTestCase):
                 with self.assertRaisesRegex(ValueError, "근무 구간 시작일"):
                     run(
                         store.save_availability(
-                            "CO1",
+                            "AA",
                             DAY,
                             [DriverAvailability("D1", True, work_windows=(window,))],
                         )
                     )
-                self.assertEqual(run(store.list_availability("CO1", DAY)), before)
+                self.assertEqual(run(store.list_availability("AA", DAY)), before)
 
     def test_근무표_저장은_구간_시작일이_근무일의_한국_날짜면_받는다(self):
         # 시작 2027-01-05 00:00 KST(= 01-04T15:00Z)와 23:30 KST(종료는 다음날 00:30, 자정을 넘음)는 모두 1월 5일의 근무
@@ -988,48 +1003,48 @@ class MemoryWriteTest(JsonStoreTestCase):
         )
         run(
             store.save_availability(
-                "CO1", DAY, [DriverAvailability("D1", True, work_windows=windows)]
+                "AA", DAY, [DriverAvailability("D1", True, work_windows=windows)]
             )
         )
-        saved = run(store.list_availability("CO1", DAY))
+        saved = run(store.list_availability("AA", DAY))
         self.assertEqual(saved[0].work_windows, windows)
 
     def test_근무표_저장은_같은_기사가_두_번이면_거부하고_아무것도_바꾸지_않는다(self):
         store = JsonStore(self.dir)
-        before = run(store.list_availability("CO1", DAY))
+        before = run(store.list_availability("AA", DAY))
         rows = [
             DriverAvailability("D1", True, work_windows=(win(5, 11),)),
             DriverAvailability("D2", False),
             DriverAvailability("D1", False),
         ]
         with self.assertRaises(ValueError) as caught:
-            run(store.save_availability("CO1", DAY, rows))
+            run(store.save_availability("AA", DAY, rows))
         self.assertEqual(
             str(caught.exception),
             "driver_availability.json 저장 행 driver_id=D1: 같은 기사의 행이 두 번 있습니다",
         )
-        self.assertEqual(run(store.list_availability("CO1", DAY)), before)
+        self.assertEqual(run(store.list_availability("AA", DAY)), before)
 
     def test_기사_id가_정수인_파일에_같은_번호의_문자열_id를_등록하면_중복으로_본다(
         self,
     ):
         self.write("drivers.json", [*DRIVERS, {**DRIVERS[0], "id": 3, "name": "기사3"}])
         store = JsonStore(self.dir)
-        before = run(store.list_drivers("CO1"))
-        run(store.add_drivers("CO1", [Driver("3", "새이름"), Driver("4", "기사4")]))
-        drivers = run(store.list_drivers("CO1"))
+        before = run(store.list_drivers("AA"))
+        run(store.add_drivers("AA", [Driver("3", "새이름"), Driver("4", "기사4")]))
+        drivers = run(store.list_drivers("AA"))
         self.assertEqual([d.driver_id for d in drivers], ["D1", "D2", "3", "4"])
         self.assertEqual(drivers[:3], before)
         # 같은 id가 한 번 더 들어와도 늘지 않음
-        run(store.add_drivers("CO1", [Driver("4", "또새이름")]))
-        self.assertEqual(len(run(store.list_drivers("CO1"))), 4)
+        run(store.add_drivers("AA", [Driver("4", "또새이름")]))
+        self.assertEqual(len(run(store.list_drivers("AA"))), 4)
 
     def test_근무표는_그날만_새_내용으로_교체한다(self):
         store = JsonStore(self.dir)
         before = self.snapshot()
         run(
             store.save_availability(
-                "CO1",
+                "AA",
                 DAY,
                 [
                     DriverAvailability("D2", True, Shift.AFTERNOON, (win(13, 19),)),
@@ -1038,18 +1053,18 @@ class MemoryWriteTest(JsonStoreTestCase):
             )
         )
         self.assertEqual(
-            run(store.list_availability("CO1", DAY)),
+            run(store.list_availability("AA", DAY)),
             [
                 DriverAvailability("D2", True, Shift.AFTERNOON, (win(13, 19),)),
                 DriverAvailability("D1", False, Shift.ALL_DAY, ()),
             ],
         )
         self.assertEqual(
-            [r.driver_id for r in run(store.list_availability("CO1", OTHER_DAY))],
+            [r.driver_id for r in run(store.list_availability("AA", OTHER_DAY))],
             ["D2"],
         )
         self.assertEqual(
-            [r.driver_id for r in run(store.list_availability("CO2", DAY))], ["D9"]
+            [r.driver_id for r in run(store.list_availability("AB", DAY))], ["D9"]
         )
         self.assertEqual(self.snapshot(), before)
 
@@ -1057,49 +1072,49 @@ class MemoryWriteTest(JsonStoreTestCase):
         store = JsonStore(self.dir)
         before = self.snapshot()
         done = assignment("A1", "OLD", Leg.RELEASE, AssignmentStatus.RELEASED)
-        run(store.save_all("CO1", DAY, [done, assignment("A3", "R1")]))
-        saved = {a.assignment_id: a for a in run(store.list_by_date("CO1", DAY))}
+        run(store.save_all("AA", DAY, [done, assignment("A3", "R1")]))
+        saved = {a.assignment_id: a for a in run(store.list_by_date("AA", DAY))}
         self.assertEqual(list(saved), ["A1", "A3"])
         self.assertEqual(saved["A1"].status, AssignmentStatus.RELEASED)
         self.assertEqual(saved["A3"].detail.interval.job_key, JobKey("R1", Leg.INTAKE))
         self.assertEqual(
-            [a.assignment_id for a in run(store.list_by_date("CO2", DAY))], ["A9"]
+            [a.assignment_id for a in run(store.list_by_date("AB", DAY))], ["A9"]
         )
         self.assertEqual(self.snapshot(), before)
 
     def test_같은_번호를_다시_저장하면_행을_늘리지_않고_상태만_갱신한다(self):
         store = JsonStore(self.dir)
         before = len(store._assignments)
-        run(store.save_all("CO1", DAY, [assignment("A3", "R1")]))
+        run(store.save_all("AA", DAY, [assignment("A3", "R1")]))
         self.assertEqual(len(store._assignments), before + 1)
 
         done = assignment("A3", "R1", status=AssignmentStatus.COMPLETED)
-        run(store.save_all("CO1", DAY, [done]))
+        run(store.save_all("AA", DAY, [done]))
         self.assertEqual(len(store._assignments), before + 1)
         self.assertEqual([r["id"] for r in store._assignments].count("A3"), 1)
-        saved = run(store.list_by_date("CO1", DAY))
+        saved = run(store.list_by_date("AA", DAY))
         self.assertEqual([a.assignment_id for a in saved], ["A1", "A3"])
         self.assertEqual(saved[1].status, AssignmentStatus.COMPLETED)
 
         run(
             store.save_all(
-                "CO1", DAY, [assignment("A3", "R1", status=AssignmentStatus.RELEASED)]
+                "AA", DAY, [assignment("A3", "R1", status=AssignmentStatus.RELEASED)]
             )
         )
         self.assertEqual(len(store._assignments), before + 1)
-        saved = {a.assignment_id: a for a in run(store.list_by_date("CO1", DAY))}
+        saved = {a.assignment_id: a for a in run(store.list_by_date("AA", DAY))}
         self.assertEqual(saved["A3"].status, AssignmentStatus.RELEASED)
 
     def test_해제되지_않은_같은_작업이_있으면_충돌이고_아무것도_저장하지_않는다(self):
         store = JsonStore(self.dir)
-        run(store.save_all("CO1", DAY, [assignment("A3", "R1")]))
+        run(store.save_all("AA", DAY, [assignment("A3", "R1")]))
         with self.assertRaises(AssignmentConflict):
             run(
                 store.save_all(
-                    "CO1", DAY, [assignment("A4", "R2"), assignment("A5", "R1")]
+                    "AA", DAY, [assignment("A4", "R2"), assignment("A5", "R1")]
                 )
             )
-        ids = [a.assignment_id for a in run(store.list_by_date("CO1", DAY))]
+        ids = [a.assignment_id for a in run(store.list_by_date("AA", DAY))]
         self.assertEqual(ids, ["A1", "A3"])
 
     def test_같은_묶음_안의_같은_작업도_충돌이다(self):
@@ -1107,24 +1122,24 @@ class MemoryWriteTest(JsonStoreTestCase):
         with self.assertRaises(AssignmentConflict):
             run(
                 store.save_all(
-                    "CO1", DAY, [assignment("A3", "R1"), assignment("A4", "R1")]
+                    "AA", DAY, [assignment("A3", "R1"), assignment("A4", "R1")]
                 )
             )
         self.assertEqual(
-            [a.assignment_id for a in run(store.list_by_date("CO1", DAY))], ["A1"]
+            [a.assignment_id for a in run(store.list_by_date("AA", DAY))], ["A1"]
         )
 
     def test_해제된_배정이_있으면_같은_작업을_다시_배정할_수_있다(self):
         store = JsonStore(self.dir)
         run(
             store.save_all(
-                "CO1",
+                "AA",
                 DAY,
                 [assignment("A3", "R1", status=AssignmentStatus.RELEASED)],
             )
         )
-        run(store.save_all("CO1", DAY, [assignment("A4", "R1", driver_id="D2")]))
-        saved = {a.assignment_id: a for a in run(store.list_by_date("CO1", DAY))}
+        run(store.save_all("AA", DAY, [assignment("A4", "R1", driver_id="D2")]))
+        saved = {a.assignment_id: a for a in run(store.list_by_date("AA", DAY))}
         self.assertEqual(saved["A3"].status, AssignmentStatus.RELEASED)
         self.assertEqual(saved["A4"].detail.driver_id, "D2")
 
@@ -1132,7 +1147,7 @@ class MemoryWriteTest(JsonStoreTestCase):
         store = JsonStore(self.dir)
         run(
             store.save_all(
-                "CO1",
+                "AA",
                 DAY,
                 [
                     assignment("A3", "R1", Leg.INTAKE),
@@ -1140,4 +1155,4 @@ class MemoryWriteTest(JsonStoreTestCase):
                 ],
             )
         )
-        self.assertEqual(len(run(store.list_by_date("CO1", DAY))), 3)
+        self.assertEqual(len(run(store.list_by_date("AA", DAY))), 3)

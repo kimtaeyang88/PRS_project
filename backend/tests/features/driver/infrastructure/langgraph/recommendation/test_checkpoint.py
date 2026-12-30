@@ -70,7 +70,7 @@ def as_tuples(value):
 class SelectionStateCheckpointTest(TestCase):
     def test_선별_요청을_같은_타입과_값으로_되돌린다(self):
         request = SelectionRequest(
-            "CO1", DAY, frozenset({"D3"}), frozenset({RELEASE.key})
+            "AA", DAY, frozenset({"D3"}), frozenset({RELEASE.key})
         )
         restored = round_trip(request)
         self.assertIs(type(restored), SelectionRequest)
@@ -78,7 +78,7 @@ class SelectionStateCheckpointTest(TestCase):
 
     def test_작업과_확정_일정을_담은_선별_결과를_같은_타입과_값으로_되돌린다(self):
         handoff = SelectionHandoff(
-            "CO1",
+            "AA",
             DAY,
             candidates=(
                 JobCandidates(RELEASE.key, ("D1", "D2")),
