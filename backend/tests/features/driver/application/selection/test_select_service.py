@@ -462,6 +462,23 @@ class RejectionTest(TestCase):
                 # 요청이 잘못이면 저장소를 부르지 않는다
                 self.assertEqual([s.calls for s in stores], [[], [], []])
 
+    def test_가맹점_코드_규칙에_맞지_않으면_거부한다(self):
+        # 가맹점 코드는 영문 대문자 2자리 (소문자, 3자리, 숫자 포함, 한 자리, 개행)
+        for company_id in ("aa", "Aa", "ABC", "A", "A1", "1A", "AA1", "A-", "AA\n"):
+            with self.subTest(company_id=company_id):
+                handoff, stores = run(SelectionRequest(company_id, DAY))
+                self.assert_rejected(handoff, IssueCode.INVALID_REQUEST)
+                self.assertEqual(handoff.errors[0].ref, "company_id")
+                # 메시지에는 값을 넣지 않고 항목 이름만 적는다
+                self.assertNotIn(company_id, handoff.errors[0].message)
+                self.assertEqual([s.calls for s in stores], [[], [], []])
+
+    def test_가맹점_코드_규칙에_맞는_값은_통과한다(self):
+        for company_id in ("AA", "ZZ", "AZ"):
+            with self.subTest(company_id=company_id):
+                handoff, _ = run(SelectionRequest(company_id, DAY))
+                self.assertTrue(handoff.ok)
+
     def test_근무일이_날짜가_아니면_거부한다(self):
         for work_date in ("2027-01-05", None, at(9)):
             with self.subTest(work_date=work_date):

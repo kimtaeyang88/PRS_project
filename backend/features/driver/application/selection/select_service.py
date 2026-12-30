@@ -7,7 +7,7 @@
 1. run_selection
     - 요청 검증 → 저장소 조회 → 입력 검증 → (재선별 대상만) 선별 → 넘김 데이터
 2. 내부 헬퍼
-    - _check_request : 요청 형식 확인 (company_id는 앞뒤 공백 없는 빈 값이 아닌 문자열)
+    - _check_request : 요청 형식 확인 (company_id는 가맹점 코드 규칙인 영문 대문자 2자리)
     - _invalid : 요청 형식 오류(INVALID_REQUEST) 1건
     - _is_naive : 시각에 시간대가 없는지 확인
     - _roster_ids : 제외 기사 중 근무표에 없는 기사가 있을 때만 기사 명단 id를 조회
@@ -38,6 +38,7 @@ from features.driver.domain.ports import (
 )
 from features.driver.domain.rules import KST, PlanningRules
 from features.driver.domain.service.selection import select_candidates
+from shared.company_code import is_company_code
 
 
 def _key_text(key: JobKey) -> str:
@@ -61,15 +62,11 @@ def _check_request(request: SelectionRequest) -> list[InputIssue]:
     """
     issues = []
     company_id = request.company_id
-    if (
-        not isinstance(company_id, str)
-        or not company_id.strip()
-        or company_id != company_id.strip()
-    ):
+    if not is_company_code(company_id):
         issues.append(
             _invalid(
                 "company_id",
-                "가맹점 식별자는 앞뒤 공백이 없는 빈 값이 아닌 문자열이어야 합니다.",
+                "가맹점 식별자는 영문 대문자 2자리여야 합니다.",
             )
         )
 

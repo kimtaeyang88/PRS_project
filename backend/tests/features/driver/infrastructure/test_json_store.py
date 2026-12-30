@@ -559,6 +559,23 @@ class ValidationTest(JsonStoreTestCase):
                     with self.assertRaisesRegex(ValueError, f"{name}.*company_id"):
                         JsonStore(self.dir)
 
+    def test_company_id가_가맹점_코드_규칙에_맞지_않으면_거부한다(self):
+        # 영문 대문자 2자리가 아닌 값 (소문자, 3자리, 숫자 포함, 한 자리, 빈 값, 개행)
+        for name, rows in TABLES.items():
+            for bad in ("aa", "ABC", "A1", "AA1", "A", "", "AA\n"):
+                with self.subTest(name=name, bad=bad):
+                    self.write(name, [{**rows[0], "company_id": bad}, *rows[1:]])
+                    with self.assertRaisesRegex(
+                        ValueError, f"{name}.*company_id"
+                    ) as caught:
+                        JsonStore(self.dir)
+                    # 메시지는 위치(파일·행 식별자)와 열 이름뿐이고 값은 붙지 않는다
+                    self.assertTrue(
+                        str(caught.exception).endswith(
+                            ": company_id는 영문 대문자 2자리여야 합니다"
+                        )
+                    )
+
     def test_company_id_열이_없으면_거부한다(self):
         for name, rows in TABLES.items():
             with self.subTest(name=name):

@@ -18,7 +18,7 @@ DB가 붙기 전까지 로컬 더미 데이터로 선별을 돌려 보기 위한
     - DriverRepository + AssignmentRepository + DriverJobRepository 구현
     - 읽기 : 가맹점 / 날짜 열로 거르고 행을 entity로 변환
     - 오류 : 필수 파일 없음 FileNotFoundError (메시지에는 경로 없이 파일 이름만), 시각 오프셋 없음 / 근무 구간 시작일이 work_date와 다름 / 값 오류 ValueError
-    - 검사 : 만들 때 모든 테이블의 company_id는 문자열, work_date는 YYYY-MM-DD 문자열이어야 하고
+    - 검사 : 만들 때 모든 테이블의 company_id는 영문 대문자 2자리 문자열, work_date는 YYYY-MM-DD 문자열이어야 하고
         근무표 / 배정의 기사는 같은 가맹점의 drivers.json 행에 있어야 함 (어기면 ValueError, 조용히 빠지는 행을 막음)
         같은 (company_id, work_date, driver_id)의 근무표 행, 같은 (company_id, work_date, reservation_id, leg)의 작업 행이
         두 번 이상이면 ValueError (선별 결과에 같은 작업·기사가 중복되는 것을 막음)
@@ -65,6 +65,7 @@ from features.driver.domain.selection.availability import (
     merge_windows,
     validate_work_date,
 )
+from shared.company_code import is_company_code
 
 Row = dict[str, object]
 
@@ -328,7 +329,7 @@ def _check_tables(
     """
     읽은 테이블의 열 형식과 기사 존재를 검사 (어기면 ValueError)
 
-    - 모든 테이블 : company_id는 문자열
+    - 모든 테이블 : company_id는 가맹점 코드 규칙(영문 대문자 2자리)에 맞는 문자열
     - 근무표 / 작업 / 배정 : work_date는 YYYY-MM-DD 문자열
     - 근무표 / 배정 : driver_id는 같은 company_id의 drivers.json 행에 있어야 함
     - 배정 : end는 start보다 늦어야 함 (start / end가 읽히는 행만 확인, 나머지는 읽을 때 오류)
@@ -345,8 +346,8 @@ def _check_tables(
     for table, rows, dated in tables:
         for row in rows:
             where = _where(table, row)
-            if not isinstance(_need(row, "company_id", where), str):
-                raise ValueError(f"{where}: company_id는 문자열이어야 합니다")
+            if not is_company_code(_need(row, "company_id", where)):
+                raise ValueError(f"{where}: company_id는 영문 대문자 2자리여야 합니다")
             if dated and not _is_iso_date(_need(row, "work_date", where)):
                 raise ValueError(
                     f"{where}: work_date는 YYYY-MM-DD 형식의 날짜 문자열이어야 합니다"
