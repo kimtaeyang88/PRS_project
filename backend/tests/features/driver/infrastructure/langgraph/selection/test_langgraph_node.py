@@ -203,8 +203,8 @@ class GraphOkTest(TestCase):
         self.assertEqual(result["selection_request"], state["selection_request"])
 
     def test_기준값을_그래프에_넘기면_선별에_반영된다(self):
-        # 간격 60분: J1의 D2는 10:25+60=11:25 > 11:20이라 불가, D1도 불가 → 가능한 기사 없음
-        result = run_graph(request_state(), stores(), PlanningRules(min_gap_minutes=60))
+        # 간격 61분: J1(입고 T1 복귀 10:20)의 D2는 10:20+61=11:21 > 11:20이라 불가, D1도 불가 → 가능한 기사 없음
+        result = run_graph(request_state(), stores(), PlanningRules(min_gap_minutes=61))
 
         handoff = result["selection_handoff"]
         self.assertEqual(handoff.candidates[0], JobCandidates(J1.key, ()))

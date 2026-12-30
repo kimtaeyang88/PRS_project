@@ -5,13 +5,16 @@
 """
 
 import tempfile
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import TestCase
 
 from features.driver.domain.assignment import Assignment
-from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
+from features.driver.domain.driver import (
+    ConfirmedAssignment,
+    DriverAvailability,
+    WorkWindow,
+)
 from features.driver.domain.enums import AssignReason, Handover, Leg, Shift, Terminal
 from features.driver.domain.job import DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
@@ -33,6 +36,7 @@ from features.driver.domain.service.replacement import (
 from features.driver.domain.service.schedule import possible_intervals
 from features.driver.domain.service.selection import select_candidates
 from tests.features.driver.application.selection.test_handoff_contract import (
+    DAY,
     load_handoff_inputs,
 )
 
@@ -43,31 +47,18 @@ def at(hour, minute=0):
     return datetime(2026, 12, 28, hour, minute, tzinfo=KST)
 
 
-@dataclass(frozen=True)
-class Window:
-    """근무 구간 (공통 테스트가 가능 기사 선별 코드를 가져오지 않도록 모양만 같은 객체)"""
-
-    start: datetime
-    end: datetime
-
-
-@dataclass(frozen=True)
-class Roster(DriverAvailability):
-    """근무 구간이 붙은 근무표 (공통 DriverAvailability를 확장한 테스트용 객체)"""
-
-    work_windows: tuple[Window, ...] = ()
-
-
 def contactless_intake(rid, when):
     return DriverJob(rid, Leg.INTAKE, Terminal.T1, when, Handover.CONTACTLESS)
 
 
 def roster(driver_id, shift, *windows):
-    return Roster(driver_id, True, shift, tuple(Window(*w) for w in windows))
+    return DriverAvailability(
+        driver_id, True, shift, tuple(WorkWindow(*w) for w in windows)
+    )
 
 
 class RecommendInsideWindowTest(TestCase):
-    """입고 T1은 약속 25분 전에 출발하고 비대면 입고는 출발을 5분씩 미룰 수 있다.
+    """입고 T1은 약속 30분 전에 출발하고 비대면 입고는 출발을 5분씩 미룰 수 있다.
 
     점유는 50분, 회수 마감은 19:00이라 마지막 출발 후보는 18:10이다.
     """
@@ -81,7 +72,7 @@ class RecommendInsideWindowTest(TestCase):
         return selected, plan
 
     def test_afternoon_window_departs_at_window_start(self):
-        # 12:40 약속의 첫 출발 후보는 12:15이고 5분씩 9번 미루면 13:00이 구간의 첫 후보다.
+        # 12:40 약속의 첫 출발 후보는 12:10이고 5분씩 10번 미루면 13:00이 구간의 첫 후보다.
         job = contactless_intake("A", at(12, 40))
         driver = roster("D1", Shift.AFTERNOON, (at(13), at(19)))
         selected, plan = self.recommend(job, driver)
@@ -92,8 +83,8 @@ class RecommendInsideWindowTest(TestCase):
         )
 
     def test_split_windows_skip_the_gap_between_windows(self):
-        # 9:30 약속의 첫 출발 후보는 9:05라 오전 구간(5~9시)을 벗어났다.
-        # 5분씩 47번 미루면 13:00이 두 번째 구간의 첫 후보다.
+        # 9:30 약속의 첫 출발 후보는 9:00이라 복귀(9:50)가 오전 구간(5~9시)을 벗어난다.
+        # 5분씩 48번 미루면 13:00이 두 번째 구간의 첫 후보다.
         job = contactless_intake("A", at(9, 30))
         driver = roster("D1", Shift.ALL_DAY, (at(5), at(9)), (at(13), at(19)))
         selected, plan = self.recommend(job, driver)
@@ -104,7 +95,7 @@ class RecommendInsideWindowTest(TestCase):
         )
 
     def test_window_decides_even_when_shift_says_morning(self):
-        # shift는 오전이지만 구간은 13~19시다. 12:40 약속의 첫 후보 12:15는 오후이므로
+        # shift는 오전이지만 구간은 13~19시다. 12:40 약속의 첫 후보 12:10은 오후 구간 전이므로
         # shift만 보면 갈 수 없지만 구간 기준으로는 13:00에 출발한다.
         job = contactless_intake("A", at(12, 40))
         driver = roster("D1", Shift.MORNING, (at(13), at(19)))
@@ -123,7 +114,7 @@ class AdjustmentInsideWindowTest(TestCase):
     """기사를 바꾸거나 승인 직전에 확인할 때도 근무 구간으로 판정한다.
 
     D1은 shift가 오전이지만 구간은 13~19시, D2는 shift가 종일이고 구간은 13~19시다.
-    12:40 비대면 입고 A의 출발 후보는 12:15부터이고 구간 안 첫 후보는 13:00이다.
+    12:40 비대면 입고 A의 출발 후보는 12:10부터이고 구간 안 첫 후보는 13:00이다.
     """
 
     def setUp(self):
@@ -159,11 +150,11 @@ class AdjustmentInsideWindowTest(TestCase):
         return [r.assignment.interval.start for r in changed.recommendations]
 
     def test_changed_driver_with_morning_shift_departs_inside_window(self):
-        # D1은 shift가 오전이라 되돌린 공통 코드는 13:00 출발을 만들지 못한다.
+        # D1은 shift가 오전이지만 구간이 13~19시라 13:00 출발을 만든다.
         self.assertEqual(self.change_to("D1"), [at(13)])
 
     def test_changed_driver_with_all_day_shift_departs_inside_window(self):
-        # D2는 shift가 종일이지만 되돌린 공통 코드는 12:15 출발을 만든다(구간은 13시 시작).
+        # D2는 shift가 종일이지만 구간은 13시 시작이라 첫 후보 12:10이 아니라 13:00 출발을 만든다.
         self.assertEqual(self.change_to("D2"), [at(13)])
 
     def test_check_plan_accepts_departure_inside_window_with_morning_shift(self):
@@ -188,9 +179,9 @@ class ReplacementInsideWindowTest(TestCase):
     def setUp(self):
         self.rules = PlanningRules()
         self.job = contactless_intake("A", at(12, 40))
-        # D1은 이미 12:15에 출발하는 배정을 가진 종일 기사다.
+        # D1은 이미 12:10에 출발하는 배정을 가진 종일 기사다.
         first = possible_intervals(self.job, self.rules)[0]
-        self.assertEqual(first.start, at(12, 15))
+        self.assertEqual(first.start, at(12, 10))
         self.current = Assignment(
             "ASG-A", ConfirmedAssignment("D1", self.job.terminal, first), "M1"
         )
@@ -223,7 +214,7 @@ class ReplacementInsideWindowTest(TestCase):
             [roster("D1", Shift.ALL_DAY, (at(5), at(19))), d3, d4],
             self.rules,
         )
-        # D4의 구간(5~9시)에는 후보 출발 시각(12:15~18:10)이 하나도 들지 않는다.
+        # D4의 구간(5~9시)에는 후보 출발 시각(12:10~18:10)이 하나도 들지 않는다.
         self.assertEqual(found, {"ASG-A": ("D3",)})
 
     def test_no_interval_raises_invalid_plan_and_keeps_assignment(self):
@@ -239,13 +230,16 @@ class ReplacementInsideWindowTest(TestCase):
 
 
 class HandoffDepartureInsideWindowTest(TestCase):
-    """가능 기사 선별 입력 읽기 → 선별 → 공통 배정 추천을 이어서 돌린 배정 출발 시각 (넘김 계약의 알려진 차이)"""
+    """가능 기사 선별 입력 읽기 → 선별 → 공통 배정 추천을 이어서 돌린 배정 출발~복귀가 기사 근무 구간 안인지 확인"""
 
     def test_handoff_departures_are_inside_driver_windows(self):
-        # 손계산: 배정 순서는 후보 수가 적은 R4(0명) → R1(1명) → R3(3명) → 비대면 R2
-        # R1 D1 08:00 / R3 D2(배정 0건이 D2뿐) 13:40
-        # R2 첫 구간 안 후보는 13:00: D1 여유 4시간10분(R1 08:50 종료), D2 10분(R3 14:20 종료 뒤 14:30),
-        #   D3 2시간10분(16:00 확정) → 배정 수가 모두 1건이라 여유가 가장 긴 D1
+        # 손계산: 후보는 R1(D1·D5) R2(D1·D2·D3) R3(D1·D2·D3) R4(없음)
+        # 배정 순서는 후보 수가 적은 R4(0명) → R1(2명) → R3(3명) → 비대면 R2
+        # R1: 배정 0건인 D1·D5 중 여유가 같아(없음) 목록 순서로 D1 07:55~08:45
+        # R3: D1 1건, D2 0건, D3 1건(확정 16:00) → 배정이 가장 적은 D2 13:43~14:30
+        # R2 첫 구간 안 후보는 13:00: D1 여유 4시간15분(R1 08:45 종료),
+        #   D2는 13:00~13:50이 R3(13:43 출발)와 겹쳐 14:40~15:30이 첫 후보라 여유 10분(R3 14:30 종료),
+        #   D3 2시간10분(13:50 종료, 16:00 확정) → 배정 수가 모두 1건이라 여유가 가장 긴 D1 13:00
         with tempfile.TemporaryDirectory() as tmp:
             inputs = load_handoff_inputs(Path(tmp))
         rules = PlanningRules()
@@ -272,19 +266,20 @@ class HandoffDepartureInsideWindowTest(TestCase):
                 )
                 for r in plan.recommendations
             ],
-            [("R1", "D1", "08:00"), ("R2", "D1", "13:00"), ("R3", "D2", "13:40")],
+            [("R1", "D1", "07:55"), ("R2", "D1", "13:00"), ("R3", "D2", "13:43")],
         )
         # 추천된 작업과 추천하지 못한 작업(R4)이 겹치지 않고 모두 한 번씩
         placed = [r.assignment.interval.job_key for r in plan.recommendations]
         self.assertEqual(plan.unassigned_keys, (JobKey("R4", Leg.INTAKE),))
         self.assertEqual(len(placed) + len(plan.unassigned_keys), len(inputs.jobs))
-        windows = {d.driver_id: d.work_windows for d in inputs.availability}
+        drivers = {d.driver_id: d for d in inputs.availability}
         for r in plan.recommendations:
-            start = r.assignment.interval.start
-            with self.subTest(job=r.assignment.interval.job_key):
+            interval = r.assignment.interval
+            windows = rules.effective_windows(drivers[r.assignment.driver_id], DAY)
+            with self.subTest(job=interval.job_key):
                 self.assertTrue(
                     any(
-                        w.start <= start < w.end
-                        for w in windows[r.assignment.driver_id]
+                        w.start <= interval.start and interval.end <= w.end
+                        for w in windows
                     )
                 )

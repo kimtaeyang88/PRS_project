@@ -132,8 +132,9 @@ class DayAheadTest(TestCase):
         self.assertTrue(result["roster"]["basic"]["complete"])
         with self.assertRaises(ValueError):
             read_rules(config, TravelRules(), personal=True)
-        self.assertRaises(ValueError, TravelRules, am_start=660)
-        self.assertRaises(ValueError, TravelRules, am_end=781)
-        self.assertRaises(ValueError, TravelRules, pm_end=780)
+        # 근무조 경계는 오전 05~12시, 오후 12~19시다(오전 끝과 오후 시작이 같음).
+        self.assertRaises(ValueError, TravelRules, am_start=720)
+        self.assertRaises(ValueError, TravelRules, am_end=721)
+        self.assertRaises(ValueError, TravelRules, pm_end=720)
         self.assertRaises(ValueError, TravelRules, pm_end=1441)
         self.assertRaises(ValueError, TravelRules, contactless_intake_deadline=1441)

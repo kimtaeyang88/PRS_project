@@ -35,15 +35,17 @@ class WindowSelectionTest(TestCase):
             DriverAvailability("PM", True, Shift.AFTERNOON, (window(13, 19),)),
             DriverAvailability("ALL", True, Shift.ALL_DAY, (window(5, 19),)),
         ]
-        # 입고 T1은 약속 25분 전에 출발한다.
+        # 입고 T1은 약속 30분 전에 출발해 약속 20분 뒤에 복귀한다. 출발~복귀가 구간 하나 안에 들어야 한다.
         cases = (
-            (at(4, 55), ()),  # 4:30 출발은 어느 구간에도 안 든다
-            (at(5, 25), ("AM", "ALL")),  # 5:00 출발은 구간 시작
-            (at(11, 25), ("ALL",)),  # 11:00 출발은 오전 구간 끝
-            (at(12, 59), ("ALL",)),  # 12:34 출발은 오전·오후 사이
-            (at(13, 25), ("PM", "ALL")),  # 13:00 출발은 오후 구간 시작
-            (at(19, 24), ("PM", "ALL")),  # 18:59 출발
-            (at(19, 25), ()),  # 19:00 출발은 구간 끝
+            (at(4, 55), ()),  # 4:25 출발은 어느 구간에도 안 든다
+            (at(5, 30), ("AM", "ALL")),  # 5:00 출발은 구간 시작
+            (at(10, 40), ("AM", "ALL")),  # 11:00 복귀는 오전 구간 끝
+            (at(10, 41), ("ALL",)),  # 11:01 복귀는 오전 구간을 넘음
+            (at(12, 59), ("ALL",)),  # 12:29 출발은 오전·오후 사이
+            (at(13, 29), ("ALL",)),  # 12:59 출발은 오후 구간 시작 전
+            (at(13, 30), ("PM", "ALL")),  # 13:00 출발은 오후 구간 시작
+            (at(18, 40), ("PM", "ALL")),  # 19:00 복귀는 오후 구간 끝
+            (at(18, 41), ()),  # 19:01 복귀
         )
         for when, expected in cases:
             with self.subTest(when=when):
@@ -55,7 +57,7 @@ class WindowSelectionTest(TestCase):
         self.assertEqual(self.ids(intake("R1", at(9, 25)), drivers), ())
 
     def test_구간이_없는_근무표는_shift로_판정한다(self):
-        # 공통 근무표와 구간이 빈 DriverAvailability는 기존 12:00 분할을 쓴다.
+        # 공통 근무표와 구간이 빈 DriverAvailability는 shift의 기준 시간(오후 12~19시)을 구간 하나로 쓴다.
         drivers = [
             DriverAvailability("COMMON", True, Shift.AFTERNOON),
             DriverAvailability("EMPTY", True, Shift.AFTERNOON),

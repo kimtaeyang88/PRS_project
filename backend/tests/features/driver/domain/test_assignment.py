@@ -68,11 +68,14 @@ class AssignmentTest(TestCase):
         confirmed = [busy("D1", at(7), at(8, 20)), busy("D2", at(6), at(7))]
         plan = self.plan([intake("A", at(9))], [driver("D1"), driver("D2")], confirmed)
         self.assertEqual(self.picks(plan)["A"], ("D2", AssignReason.WIDEST_GAP))
-        self.assertEqual(plan.recommendations[0].gap, timedelta(hours=1, minutes=35))
+        # 9:00 약속은 8:30에 출발한다. D1은 앞 일정 종료 8:20 뒤 10분 여유로 딱 맞고, D2는 6:00~7:00 뒤 1시간 30분이다.
+        self.assertEqual(plan.recommendations[0].gap, timedelta(hours=1, minutes=30))
 
     def test_job_with_fewer_candidates_is_placed_first(self):
         # A가 먼저 출발하지만, B는 종일 기사만 갈 수 있어 B부터 정해야 한다.
-        jobs = [intake("A", at(12, 20)), intake("B", at(12, 25))]
+        # A 11:35 약속은 11:05~11:55라 오전 기사도 갈 수 있다(복귀 12:00 이전).
+        # B 11:45 약속은 11:15~12:05라 오전 기사는 갈 수 없다(복귀가 12:00을 넘음). A와 시간이 겹친다.
+        jobs = [intake("A", at(11, 35)), intake("B", at(11, 45))]
         drivers = [driver("ALL"), driver("AM", Shift.MORNING)]
         plan = self.plan(jobs, drivers)
         picks = self.picks(plan)
@@ -85,8 +88,8 @@ class AssignmentTest(TestCase):
             intake("B", at(9)),
         ]
         plan = self.plan(jobs, [driver("D1")])
-        # B가 9:25에 끝나고 10분 여유 뒤에 A를 시작한다.
-        self.assertEqual(plan.recommendations[1].assignment.interval.start, at(9, 35))
+        # B가 9:20에 끝나고 10분 여유 뒤인 9:30에 A를 시작한다.
+        self.assertEqual(plan.recommendations[1].assignment.interval.start, at(9, 30))
         self.assertEqual(
             [r.gap for r in plan.recommendations], [timedelta(minutes=10)] * 2
         )

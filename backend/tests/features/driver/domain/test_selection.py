@@ -1,8 +1,11 @@
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from unittest import TestCase
 
-from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
+from features.driver.domain.driver import (
+    ConfirmedAssignment,
+    DriverAvailability,
+    WorkWindow,
+)
 from features.driver.domain.enums import Handover, Leg, Shift, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
@@ -13,6 +16,9 @@ from features.driver.domain.service.selection import (
 
 KST = timezone(timedelta(hours=9))
 
+# 기준값(현장 이동 시간, 평소 도로, 셔틀): 입고 T1은 약속 30분 전에 출발해 약속 20분 뒤에 복귀한다(전체 50분).
+# 근무 판정은 출발부터 복귀까지가 근무 구간 하나 안에 모두 들어야 한다(복귀가 구간 끝과 같아도 됨).
+
 
 def at(hour, minute=0):
     return datetime(2026, 12, 28, hour, minute, tzinfo=KST)
@@ -20,21 +26,6 @@ def at(hour, minute=0):
 
 def intake(rid, when, terminal=Terminal.T1, handover=Handover.FACE_TO_FACE):
     return DriverJob(rid, Leg.INTAKE, terminal, when, handover)
-
-
-@dataclass(frozen=True)
-class Window:
-    """근무 구간 (공통 테스트가 가능 기사 선별 코드를 가져오지 않도록 모양만 같은 객체)"""
-
-    start: datetime
-    end: datetime
-
-
-@dataclass(frozen=True)
-class Roster(DriverAvailability):
-    """근무 구간이 붙은 근무표 (공통 DriverAvailability를 확장한 테스트용 객체)"""
-
-    work_windows: tuple[Window, ...] = ()
 
 
 def busy(driver_id, start, end, terminal=Terminal.T1):
@@ -63,14 +54,24 @@ class SelectionTest(TestCase):
         self.assertEqual(result.candidates[0].driver_ids, ("D1",))
         self.assertEqual(result.available_count, 1)
 
-    def test_shift_uses_departure_time(self):
+    def test_shift_needs_the_whole_trip_inside(self):
         drivers = [
             DriverAvailability("AM", True, Shift.MORNING),
             DriverAvailability("PM", True, Shift.AFTERNOON),
         ]
-        # 12:20 약속은 11:55, 12:25 약속은 12:00에 출발한다.
-        self.assertEqual(self.ids(intake("A", at(12, 20)), drivers), ("AM",))
-        self.assertEqual(self.ids(intake("A", at(12, 25)), drivers), ("PM",))
+        # 오전은 05~12시, 오후는 12~19시. 약속 20분 뒤에 복귀하고 30분 전에 출발한다.
+        cases = (
+            (at(11, 40), ("AM",)),  # 11:10 출발, 12:00 복귀 (복귀가 구간 끝과 같음)
+            (
+                at(11, 41),
+                (),
+            ),  # 12:01 복귀라 오전 구간을 넘음, 11:11 출발이라 오후도 아님
+            (at(12, 29), ()),  # 11:59 출발이라 오후 구간 시작 전
+            (at(12, 30), ("PM",)),  # 12:00 출발
+        )
+        for when, expected in cases:
+            with self.subTest(when=when):
+                self.assertEqual(self.ids(intake("A", when), drivers), expected)
 
     def test_shift_uses_korean_time(self):
         drivers = [
@@ -85,8 +86,8 @@ class SelectionTest(TestCase):
 
     def test_gap_after_confirmed_job(self):
         confirmed = [busy("D1", at(8), at(9))]
-        # 9:35 약속은 9:10에 출발해 여유 10분을 채운다.
-        for when, expected in ((at(9, 35), ("D1",)), (at(9, 30), ())):
+        # 9:40 약속은 9:10에 출발해 앞 일정 종료(9:00) 뒤 여유 10분을 채운다.
+        for when, expected in ((at(9, 40), ("D1",)), (at(9, 35), ())):
             with self.subTest(when=when):
                 job = intake("A", when)
                 self.assertEqual(
@@ -94,9 +95,9 @@ class SelectionTest(TestCase):
                 )
 
     def test_gap_before_confirmed_job(self):
-        # 9:00 약속은 9:25에 복귀한다.
+        # 9:00 약속은 8:30에 출발해 9:20에 복귀한다. 뒤 일정은 복귀 10분 뒤인 9:30 이후여야 한다.
         job = intake("A", at(9))
-        for start, expected in ((at(9, 35), ("D1",)), (at(9, 30), ())):
+        for start, expected in ((at(9, 30), ("D1",)), (at(9, 29), ())):
             with self.subTest(start=start):
                 confirmed = [busy("D1", start, at(11))]
                 self.assertEqual(
@@ -104,8 +105,9 @@ class SelectionTest(TestCase):
                 )
 
     def test_terminal_change_needs_more_gap(self):
+        # 터미널이 바뀌면 여유가 20분(10분 + 이동 10분)이라 9:20 출발, 9:50 약속부터 가능하다.
         confirmed = [busy("D1", at(8), at(9), Terminal.T2)]
-        for when, expected in ((at(9, 45), ("D1",)), (at(9, 40), ())):
+        for when, expected in ((at(9, 50), ("D1",)), (at(9, 45), ())):
             with self.subTest(when=when):
                 job = intake("A", when)
                 self.assertEqual(
@@ -126,7 +128,7 @@ class SelectionTest(TestCase):
 
 
 class WorkWindowSelectionTest(TestCase):
-    """근무 구간이 있으면 출발 시각이 구간(시작 이상 종료 미만)에 드는지로 판정"""
+    """근무 구간이 있으면 출발부터 복귀까지가 구간 하나 안에 모두 드는지로 판정"""
 
     def setUp(self):
         self.rules = PlanningRules()
@@ -136,29 +138,39 @@ class WorkWindowSelectionTest(TestCase):
         return result.candidates[0].driver_ids
 
     def roster(self, driver_id, *windows, shift=Shift.ALL_DAY):
-        return Roster(driver_id, True, shift, tuple(Window(*w) for w in windows))
+        return DriverAvailability(
+            driver_id, True, shift, tuple(WorkWindow(*w) for w in windows)
+        )
 
-    def test_window_start_is_included_and_end_is_excluded(self):
-        # 입고 T1은 약속 25분 전에 출발한다. 9:25 약속은 9:00 출발이다.
-        job = intake("A", at(9, 25))
+    def test_trip_must_fit_between_window_start_and_end(self):
+        # 9:30 약속은 9:00에 출발해 9:50에 복귀한다.
+        job = intake("A", at(9, 30))
         starts_now = self.roster("D1", (at(9), at(12)))
-        ends_now = self.roster("D2", (at(6), at(9)))
-        self.assertEqual(self.ids(job, [starts_now, ends_now]), ("D1",))
+        ends_with_return = self.roster(
+            "D2", (at(6), at(9, 50))
+        )  # 복귀가 구간 끝과 같음
+        ends_early = self.roster("D3", (at(6), at(9, 49)))  # 1분 모자람
+        starts_late = self.roster("D4", (at(9, 1), at(12)))  # 출발이 1분 이름
+        self.assertEqual(
+            self.ids(job, [starts_now, ends_with_return, ends_early, starts_late]),
+            ("D1", "D2"),
+        )
 
-    def test_return_time_is_not_checked(self):
+    def test_return_time_must_be_inside_window(self):
         # 9:00 출발, 9:50 복귀인데 구간은 9:10에 끝난다.
-        job = intake("A", at(9, 25))
+        job = intake("A", at(9, 30))
         driver = self.roster("D1", (at(6), at(9, 10)))
-        self.assertEqual(self.ids(job, [driver]), ("D1",))
+        self.assertEqual(self.ids(job, [driver]), ())
 
     def test_gap_between_split_windows_is_not_available(self):
         driver = self.roster("D1", (at(5), at(9)), (at(13), at(19)))
         cases = (
-            (at(9, 24), ("D1",)),  # 8:59 출발
-            (at(9, 25), ()),  # 9:00 출발
-            (at(10, 25), ()),  # 10:00 출발
-            (at(13, 24), ()),  # 12:59 출발
-            (at(13, 25), ("D1",)),  # 13:00 출발
+            (at(8, 40), ("D1",)),  # 8:10 출발, 9:00 복귀 (첫 구간 끝)
+            (at(8, 41), ()),  # 9:01 복귀
+            (at(9), ()),  # 8:30 출발, 9:20 복귀: 두 구간 사이를 가로지름
+            (at(10, 25), ()),  # 9:55 출발
+            (at(13, 29), ()),  # 12:59 출발
+            (at(13, 30), ("D1",)),  # 13:00 출발
         )
         for when, expected in cases:
             with self.subTest(when=when):
@@ -168,10 +180,14 @@ class WorkWindowSelectionTest(TestCase):
         night = (at(22), at(2) + timedelta(days=1))
         driver = self.roster("D1", night)
         cases = (
-            (at(23, 55), ("D1",)),  # 23:30 출발
-            (at(1, 55) + timedelta(days=1), ("D1",)),  # 다음 날 1:30 출발
-            (at(2, 25) + timedelta(days=1), ()),  # 다음 날 2:00 출발은 구간 끝
-            (at(22, 20), ()),  # 21:55 출발은 구간 시작 전
+            (at(23, 55), ("D1",)),  # 23:25 출발, 다음 날 0:15 복귀
+            (
+                at(1, 40) + timedelta(days=1),
+                ("D1",),
+            ),  # 다음 날 1:10 출발, 2:00 복귀(구간 끝)
+            (at(1, 41) + timedelta(days=1), ()),  # 2:01 복귀
+            (at(22, 29), ()),  # 21:59 출발은 구간 시작 전
+            (at(22, 30), ("D1",)),  # 22:00 출발
         )
         for when, expected in cases:
             with self.subTest(when=when):
@@ -183,15 +199,26 @@ class WorkWindowSelectionTest(TestCase):
         self.assertEqual(self.ids(intake("A", at(14, 25)), [driver]), ("D1",))
         self.assertEqual(self.ids(intake("A", at(9, 25)), [driver]), ())
 
-    def test_without_windows_shift_is_used(self):
+    def test_without_windows_shift_standard_hours_are_used(self):
         drivers = [
-            Roster("AM", True, Shift.MORNING),  # 구간 속성은 있으나 비어 있음
-            Roster("PM", True, Shift.AFTERNOON),
-            DriverAvailability("ALL", True),  # 구간 속성이 아예 없음
+            DriverAvailability(
+                "AM", True, Shift.MORNING
+            ),  # 구간이 비어 있음 -> 05~12시
+            DriverAvailability("PM", True, Shift.AFTERNOON),  # 12~19시
+            DriverAvailability("ALL", True),  # 05~19시
         ]
-        # 5:00 이전 출발도 구간이 없으면 12:00 분할과 종일 규칙으로 판정한다.
-        self.assertEqual(self.ids(intake("A", at(4, 30)), drivers), ("AM", "ALL"))
-        self.assertEqual(self.ids(intake("A", at(15)), drivers), ("PM", "ALL"))
+        cases = (
+            (at(4, 30), ()),  # 4:00 출발은 모두 05시 전
+            (at(5, 30), ("AM", "ALL")),  # 5:00 출발
+            (at(11, 40), ("AM", "ALL")),  # 12:00 복귀
+            (at(11, 41), ("ALL",)),  # 오전은 12:01 복귀, 오후는 11:11 출발이라 안 됨
+            (at(15), ("PM", "ALL")),
+            (at(18, 40), ("PM", "ALL")),  # 18:10 출발, 19:00 복귀
+            (at(18, 41), ()),  # 19:01 복귀
+        )
+        for when, expected in cases:
+            with self.subTest(when=when):
+                self.assertEqual(self.ids(intake("A", when), drivers), expected)
 
     def test_driver_with_and_without_windows_are_judged_separately(self):
         drivers = [
@@ -202,17 +229,15 @@ class WorkWindowSelectionTest(TestCase):
         self.assertEqual(self.ids(intake("A", at(14, 25)), drivers), ("W",))
 
     def test_contactless_intake_uses_later_option_inside_window(self):
-        # 첫 후보는 8:35 출발이라 구간(9:00~10:00) 밖이지만 5분씩 미룬 9:00 후보가 안에 든다.
+        # 첫 후보는 8:30 출발이라 구간(9:00~10:00) 밖이다. 출발 9:00~9:10(복귀 9:50~10:00)인 후보 3개가 안에 든다.
         job = intake("A", at(9), handover=Handover.CONTACTLESS)
         driver = self.roster("D1", (at(9), at(10)))
-        options = available_intervals(
-            job, Shift.ALL_DAY, [], self.rules, driver.work_windows
-        )
-        self.assertEqual(options[0].start, at(9))
+        options = available_intervals(job, driver, [], self.rules)
+        self.assertEqual([o.start for o in options], [at(9), at(9, 5), at(9, 10)])
         self.assertEqual(self.ids(job, [driver]), ("D1",))
 
     def test_contactless_intake_without_option_inside_window_is_rejected(self):
-        # 후보 출발은 8:35부터 18:10까지라 5시 이전 구간에는 들지 않는다.
+        # 후보 출발은 8:30부터 18:10까지라 8:30 이전에 끝나는 구간에는 들지 않는다.
         job = intake("A", at(9), handover=Handover.CONTACTLESS)
         driver = self.roster("D1", (at(5), at(8, 30)))
         self.assertEqual(self.ids(job, [driver]), ())
@@ -221,10 +246,10 @@ class WorkWindowSelectionTest(TestCase):
         driver = self.roster("D1", (at(5), at(19)))
         confirmed = [busy("D1", at(8), at(9))]
         self.assertEqual(
-            self.ids(intake("A", at(9, 35)), [driver], confirmed=confirmed), ("D1",)
+            self.ids(intake("A", at(9, 40)), [driver], confirmed=confirmed), ("D1",)
         )
         self.assertEqual(
-            self.ids(intake("A", at(9, 30)), [driver], confirmed=confirmed), ()
+            self.ids(intake("A", at(9, 35)), [driver], confirmed=confirmed), ()
         )
 
     def test_utc_departure_gives_same_result_as_korean_time(self):
@@ -235,7 +260,7 @@ class WorkWindowSelectionTest(TestCase):
                 self.assertEqual(self.ids(job, [driver]), expected)
 
     def test_window_written_in_utc_is_compared_by_instant(self):
-        # KST 13:00~19:00을 UTC로 적은 구간
+        # KST 13:00~19:00을 UTC로 적은 구간. 13:30 약속은 13:00에 출발한다.
         driver = self.roster("D1", (at(13).astimezone(UTC), at(19).astimezone(UTC)))
-        self.assertEqual(self.ids(intake("A", at(13, 25)), [driver]), ("D1",))
-        self.assertEqual(self.ids(intake("A", at(13, 24)), [driver]), ())
+        self.assertEqual(self.ids(intake("A", at(13, 30)), [driver]), ("D1",))
+        self.assertEqual(self.ids(intake("A", at(13, 29)), [driver]), ())

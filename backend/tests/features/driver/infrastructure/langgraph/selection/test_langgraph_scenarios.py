@@ -26,14 +26,14 @@ from features.driver.infrastructure.langgraph.selection.graph import (
 
 FIXTURES = Path(__file__).resolve().parents[5] / "fixtures" / "driver"
 
-# 기본(S01), 결근·제외 기사(E01), 근무 구간 기준(Q01), 구간 경계(E14), 자정을 넘는 구간과 전날 배정(E13b), 해제된 배정(E10)
-# 명단에 없는 제외 id(D9) 시나리오(E01b)는 선별하지 않고 오류만 돌려주므로 따로 확인한다
+# 기본(S01), 결근·제외 기사(E01), 근무 구간 기준(Q01), 구간 경계(E14), 자정을 넘는 배정(E13), 해제된 배정(E10)
+# 명단에 없는 제외 id(D9) 시나리오(E01b)와 근무 구간이 기준 시간 밖인 시나리오(E13b)는 선별하지 않고 오류만 돌려주므로 따로 확인한다
 LOCAL_SCENARIOS = (
     "S01_basic",
     "E01_absent_excluded",
     "Q01_work_hours",
     "E14_window_boundary",
-    "E13b_cross_midnight_window",
+    "E13_cross_midnight_prev_day",
     "E10_released_assignment",
 )
 
@@ -84,7 +84,11 @@ class LocalScenarioGraphTest(TestCase):
                 self.assert_matches_expected(folder, run_graph(folder))
 
     def test_그래프_결과가_run_selection_직접_호출과_같다(self):
-        for name in (*LOCAL_SCENARIOS, "E01b_unknown_excluded"):
+        for name in (
+            *LOCAL_SCENARIOS,
+            "E01b_unknown_excluded",
+            "E13b_cross_midnight_window",
+        ):
             with self.subTest(name):
                 folder = FIXTURES / name
                 store = JsonStore(folder)
@@ -104,6 +108,21 @@ class LocalScenarioGraphTest(TestCase):
         self.assertEqual(
             [(e.code, e.ref) for e in rejected.errors],
             [(IssueCode.UNKNOWN_EXCLUDED_DRIVER, "D9")],
+        )
+        self.assertEqual(rejected.candidates, ())
+        self.assertEqual(rejected.available_count, 0)
+
+    def test_근무_구간이_기준_시간_밖이면_선별하지_않고_오류로_돌려준다(self):
+        # E13b의 기사 D1·D2는 종일(05~19시)인데 근무 구간이 00:00~06:00
+        folder = FIXTURES / "E13b_cross_midnight_window"
+
+        rejected = run_graph(folder)
+        self.assertEqual(
+            [(e.code, e.ref) for e in rejected.errors],
+            [
+                (IssueCode.WINDOW_OUT_OF_SHIFT, "D1"),
+                (IssueCode.WINDOW_OUT_OF_SHIFT, "D2"),
+            ],
         )
         self.assertEqual(rejected.candidates, ())
         self.assertEqual(rejected.available_count, 0)

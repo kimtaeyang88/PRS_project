@@ -42,7 +42,9 @@ class AiAdjustmentTest(TestCase):
         plan = recommend_assignments(
             self.jobs, self.candidates, self.drivers, self.rules
         )
-        self.plan = chain_unassigned(plan, self.jobs, self.candidates, self.rules)
+        self.plan = chain_unassigned(
+            plan, self.jobs, self.candidates, self.drivers, self.rules
+        )
 
     def apply(self, *choices):
         return apply_ai_choices(

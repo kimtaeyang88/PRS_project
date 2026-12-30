@@ -2,11 +2,12 @@
 
 JSON 저장소에서 읽은 하루치 입력으로 select_candidates를 돌려
 ① 입력 작업이 선별 결과에 정확히 한 번씩만 나오는지 ② 출근 인원 수 ③ 가능 기사가 근무 구간·확정 일정으로 정해지는지 확인한다.
-배정 출발 시각이 근무 구간 안인지는 공통 배정 코드가 근무 구간을 받아야 하므로
-test_common_recompute_gap.py에서 알려진 차이로 확인한다(같은 입력을 load_handoff_inputs로 읽는다).
+배정 출발 시각이 근무 구간 안인지는 공통 배정 코드의 확인이라
+test_common_recompute_gap.py에서 확인한다(같은 입력을 load_handoff_inputs로 읽는다).
 
-날짜 2027-01-05(KST), 가맹점 CO1. 입고 T1은 약속 25분 전 출발(점유 50분), 출고 T1은 20분 전 출발(점유 40분),
+날짜 2027-01-05(KST), 가맹점 CO1. 입고 T1은 약속 30분 전 출발(점유 50분), 출고 T1은 17분 전 출발(점유 47분),
 같은 터미널 간격 10분, 비대면 입고 출발은 5분 간격으로 미룰 수 있다.
+근무 판정은 출발부터 복귀까지가 근무 구간 하나 안에 모두 들어야 한다.
 """
 
 import asyncio
@@ -81,23 +82,23 @@ def saved(assignment_id, driver_id, reservation_id, start, end, status):
     }
 
 
-# D1 분할 근무, D2는 shift가 오전인데 구간은 오후, D3 오후, D4 결근, D5 출근인데 구간 없음, D6 근무표 행 없음
+# D1 분할 근무, D2·D3 오후(구간 13~19시), D4 결근, D5 오전인데 구간 없음(shift의 기준 시간 05~12시), D6 근무표 행 없음
 DRIVERS = [
     {"id": f"D{n}", "company_id": "CO1", "name": f"기사{n}", "phone": ""}
     for n in range(1, 7)
 ]
 AVAILABILITY = [
     availability("D1", True, "ALL_DAY", ("05:00", "09:00"), ("13:00", "19:00")),
-    availability("D2", True, "MORNING", ("13:00", "19:00")),
+    availability("D2", True, "AFTERNOON", ("13:00", "19:00")),
     availability("D3", True, "AFTERNOON", ("13:00", "19:00")),
     availability("D4", False, "ALL_DAY", ("05:00", "19:00")),
-    availability("D5", True, "ALL_DAY"),
+    availability("D5", True, "MORNING"),
 ]
 JOBS = [
-    job("R1", "INTAKE", "08:25"),  # 출발 08:00
-    job("R2", "INTAKE", "12:40", "CONTACTLESS"),  # 출발 후보 12:15부터
-    job("R3", "RELEASE", "14:00"),  # 출발 13:40
-    job("R4", "INTAKE", "04:55"),  # 출발 04:30
+    job("R1", "INTAKE", "08:25"),  # 출발 07:55, 복귀 08:45
+    job("R2", "INTAKE", "12:40", "CONTACTLESS"),  # 출발 후보 12:10부터
+    job("R3", "RELEASE", "14:00"),  # 출발 13:43, 복귀 14:30
+    job("R4", "INTAKE", "04:55"),  # 출발 04:25
     # 입력 날짜·가맹점이 아닌 작업은 결과에 나오면 안 된다.
     job("R5", "INTAKE", "09:25", work_date="2027-01-06"),
     job("R9", "INTAKE", "09:25", company_id="CO2"),
@@ -159,12 +160,12 @@ class HandoffContractTest(TestCase):
             Counter(c.job_key for c in self.selected.candidates), Counter(wanted)
         )
 
-    def test_출근_인원_수는_근무_구간이_있는_출근_기사만_센다(self):
-        # D1·D2·D3만 센다 (D4 결근, D5 구간 없음은 결근으로 처리, D6 근무표 행 없음)
-        self.assertEqual(self.selected.available_count, 3)
+    def test_출근_인원_수는_출근_가능한_기사를_모두_센다(self):
+        # D1·D2·D3·D5를 센다 (D4 결근, D6 근무표 행 없음). 구간이 없는 D5도 shift의 기준 시간으로 일한다.
+        self.assertEqual(self.selected.available_count, 4)
         self.assertEqual(
             [d.driver_id for d in self.inputs.availability if d.available],
-            ["D1", "D2", "D3"],
+            ["D1", "D2", "D3", "D5"],
         )
 
     def test_가능_기사는_근무_구간과_확정_일정으로_정해진다(self):
@@ -172,14 +173,15 @@ class HandoffContractTest(TestCase):
         self.assertEqual(
             got,
             {
-                R1: ("D1",),  # 출발 08:00은 D1의 오전 구간뿐
+                # 07:55~08:45는 D1의 오전 구간과 D5의 기준 시간(05~12시)에 든다
+                R1: ("D1", "D5"),
                 R2: ("D1", "D2", "D3"),  # 13:00 출발이 세 명의 오후 구간에 든다
                 R3: (
                     "D1",
                     "D2",
                     "D3",
-                ),  # 13:40 출발, 해제된 D2 일정은 무시, D3 16:00까지 여유
-                R4: (),  # 출발 04:30은 어느 구간에도 안 든다
+                ),  # 13:43 출발, 해제된 D2 일정은 무시, D3 16:00까지 여유
+                R4: (),  # 출발 04:25는 어느 구간에도 안 든다
             },
         )
 
@@ -190,9 +192,9 @@ def pairs(confirmed) -> set[tuple[str, JobKey]]:
 
 
 # 위 ASSIGNMENTS(S1 활성, S2 해제)에 선별 대상 작업의 배정을 더한다.
-#   S3: D1의 R1(입고) 08:00~08:50, S4: D3의 R3(출고) 13:40~14:20 (둘 다 활성)
-S3 = saved("S3", "D1", "R1", "08:00", "08:50", "PENDING")
-S4 = saved("S4", "D3", "R3", "13:40", "14:20", "PENDING") | {"leg": "RELEASE"}
+#   S3: D1의 R1(입고) 07:55~08:45, S4: D3의 R3(출고) 13:43~14:30 (둘 다 활성)
+S3 = saved("S3", "D1", "R1", "07:55", "08:45", "PENDING")
+S4 = saved("S4", "D3", "R3", "13:43", "14:30", "PENDING") | {"leg": "RELEASE"}
 S1_PAIR = ("D3", JobKey("OLD1", Leg.INTAKE))
 S3_PAIR = ("D1", R1)
 S4_PAIR = ("D3", R3)
@@ -221,7 +223,7 @@ class SelectionHandoffJobsConfirmedTest(TestCase):
 
     def test_가능_기사가_0명인_작업도_작업과_후보에_있다(self):
         handoff = self.run_with(SelectionRequest("CO1", DAY))
-        # R4는 출발 04:30이라 어느 근무 구간에도 안 든다.
+        # R4는 출발 04:25라 어느 근무 구간에도 안 든다.
         self.assertIn(R4, handoff.unassignable_keys)
         self.assertIn(R4, [j.key for j in handoff.jobs])
         self.assertEqual({c.job_key: c.driver_ids for c in handoff.candidates}[R4], ())

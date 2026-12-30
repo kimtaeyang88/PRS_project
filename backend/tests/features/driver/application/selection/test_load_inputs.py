@@ -209,25 +209,22 @@ class LoadSelectionInputsTest(TestCase):
         )
         self.assertEqual(result.candidates[0].driver_ids, ("D2",))
 
-    def test_근무_구간이_없는_출근_기사는_결근으로_바꾼다(self):
+    def test_근무_구간이_없는_출근_기사는_그대로_넘기고_shift_기준_시간으로_선별한다(
+        self,
+    ):
         rows = [
             DriverAvailability("D1", True),
             DriverAvailability("D2", True, work_windows=(WINDOW,)),
         ]
         inputs = load(FakeDrivers([], rows), FakeAssignments([]), self.jobs)
 
-        self.assertEqual(
-            inputs.availability,
-            (
-                DriverAvailability("D1", False),
-                DriverAvailability("D2", True, work_windows=(WINDOW,)),
-            ),
-        )
+        self.assertEqual(inputs.availability, tuple(rows))
         result = select_candidates(
             inputs.jobs, inputs.availability, PlanningRules(), inputs.confirmed
         )
-        self.assertEqual(result.candidates[0].driver_ids, ("D2",))
-        self.assertEqual(result.available_count, 1)
+        # D1은 종일 기준 05~19시가 구간 하나라 10:00 입고(09:30~10:20)에 갈 수 있다
+        self.assertEqual(result.candidates[0].driver_ids, ("D1", "D2"))
+        self.assertEqual(result.available_count, 2)
 
     def test_근무_구간이_없어도_원래_결근이면_그대로다(self):
         rows = [DriverAvailability("D1", False)]

@@ -102,17 +102,20 @@ class AdjustmentTest(TestCase):
                 check_plan(plan, jobs, drivers, self.rules, confirmed)
 
     def test_check_plan_detects_terminal_change(self):
-        # 두 터미널의 이동 시간이 같아 시간은 그대로여도 터미널이 바뀌면 막는다.
-        self.rules = PlanningRules(
-            travel_minutes={
-                (Leg.INTAKE, Terminal.T1): 25,
-                (Leg.INTAKE, Terminal.T2): 25,
-            }
-        )
+        # 시간은 그대로여도 배정의 터미널이 작업의 터미널과 다르면 막는다.
+        # (기준값은 터미널마다 이동 시간이 달라서 배정 구간을 그대로 두고 터미널만 바꾼 표로 확인)
         plan = self.recommend([job("A", at(9))])
-        moved = [replace(self.jobs[0], terminal=Terminal.T2)]
+        [only] = plan.recommendations
+        other = replace(only, assignment=replace(only.assignment, terminal=Terminal.T2))
         with self.assertRaises(InvalidPlan):
-            check_plan(plan, moved, self.drivers, self.rules, ())
+            check_plan(
+                replace(plan, recommendations=(other,)),
+                self.jobs,
+                self.drivers,
+                self.rules,
+                (),
+            )
+        check_plan(plan, self.jobs, self.drivers, self.rules, ())
 
 
 class AbsenceTest(TestCase):

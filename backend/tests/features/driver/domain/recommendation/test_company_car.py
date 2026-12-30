@@ -34,7 +34,7 @@ class CompanyCarTest(TestCase):
         drivers = [DriverAvailability("D1", True)]
         candidates = select_candidates(jobs, drivers, rules).candidates
         plan = recommend_assignments(jobs, candidates, drivers, rules)
-        self.plan = chain_unassigned(plan, jobs, candidates, rules)
+        self.plan = chain_unassigned(plan, jobs, candidates, drivers, rules)
         self.suggestions = suggest_company_car(self.plan, jobs, drivers, rules)
 
     def test_suggestions_do_not_overlap_each_other(self):

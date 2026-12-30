@@ -211,12 +211,13 @@ class RunSelectionOkTest(TestCase):
         self.assertEqual(handoff.availability[0].work_windows, window(5, 19))
         self.assertEqual(handoff.availability[2].work_windows, window(13, 19))
 
-    def test_근무_구간이_없는_출근_기사는_결근으로_바뀐_근무표를_넘긴다(self):
+    def test_근무_구간이_없는_출근_기사는_shift_기준_시간으로_일한다(self):
         rows = [*AVAILABILITY, DriverAvailability("D4", True)]
         handoff, _ = run(availability=rows)
 
-        self.assertEqual(handoff.availability[3], DriverAvailability("D4", False))
-        self.assertEqual(handoff.available_count, 3)
+        # 구간이 비어 있어도 결근으로 바꾸지 않는다 (종일 기준 05~19시가 구간 하나)
+        self.assertEqual(handoff.availability[3], DriverAvailability("D4", True))
+        self.assertEqual(handoff.available_count, 4)
 
     def test_가맹점과_날짜로_저장소_세_곳을_조회한다(self):
         _, (drivers, assignments, jobs) = run()
@@ -291,8 +292,8 @@ class RunSelectionOkTest(TestCase):
                 self.assertEqual(drivers.roster_calls, [])
 
     def test_기준값을_바꿔_줄_수_있다(self):
-        # 간격 60분: J1의 D2는 10:25+60=11:25 > 11:20이라 불가, D1은 그대로 불가 → 가능한 기사 없음
-        handoff, _ = run(rules=PlanningRules(min_gap_minutes=60))
+        # 간격 61분: J1(입고 T1 출발 09:30, 복귀 10:20)의 D2는 10:20+61=11:21 > 11:20이라 불가(60분이면 11:20로 딱 맞아 가능), D1은 그대로 불가 → 가능한 기사 없음
+        handoff, _ = run(rules=PlanningRules(min_gap_minutes=61))
 
         self.assertEqual(candidates_of(handoff)[J1.key], ())
         self.assertIn(J1.key, handoff.unassignable_keys)
@@ -727,6 +728,7 @@ class HandoffTypesTest(TestCase):
                     "DUPLICATE_AVAILABILITY",
                     "UNKNOWN_TARGET_JOB",
                     "UNKNOWN_EXCLUDED_DRIVER",
+                    "WINDOW_OUT_OF_SHIFT",
                 ]
             ),
         )
