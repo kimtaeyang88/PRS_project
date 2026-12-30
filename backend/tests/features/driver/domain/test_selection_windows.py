@@ -1,11 +1,10 @@
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
-from features.driver.domain.driver import DriverAvailability
+from features.driver.domain.driver import DriverAvailability, WorkWindow
 from features.driver.domain.enums import Leg, Shift, Terminal
 from features.driver.domain.job import DriverJob
 from features.driver.domain.rules import PlanningRules
-from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))
@@ -24,7 +23,7 @@ def window(start_hour: int, end_hour: int) -> WorkWindow:
 
 
 class WindowSelectionTest(TestCase):
-    """가능 기사 선별 근무표(Agent2Availability)의 work_windows가 선별에 쓰이는지 확인"""
+    """가능 기사 선별 근무표(DriverAvailability)의 work_windows가 선별에 쓰이는지 확인"""
 
     def ids(self, job, drivers):
         result = select_candidates([job], drivers, PlanningRules())
@@ -32,9 +31,9 @@ class WindowSelectionTest(TestCase):
 
     def test_근무_구간으로_가능_기사를_고른다(self):
         drivers = [
-            Agent2Availability("AM", True, Shift.MORNING, (window(5, 11),)),
-            Agent2Availability("PM", True, Shift.AFTERNOON, (window(13, 19),)),
-            Agent2Availability("ALL", True, Shift.ALL_DAY, (window(5, 19),)),
+            DriverAvailability("AM", True, Shift.MORNING, (window(5, 11),)),
+            DriverAvailability("PM", True, Shift.AFTERNOON, (window(13, 19),)),
+            DriverAvailability("ALL", True, Shift.ALL_DAY, (window(5, 19),)),
         ]
         # 입고 T1은 약속 25분 전에 출발한다.
         cases = (
@@ -51,15 +50,15 @@ class WindowSelectionTest(TestCase):
                 self.assertEqual(self.ids(intake("R1", when), drivers), expected)
 
     def test_구간이_있으면_shift_표기와_달라도_구간을_따른다(self):
-        drivers = [Agent2Availability("D1", True, Shift.MORNING, (window(13, 19),))]
+        drivers = [DriverAvailability("D1", True, Shift.MORNING, (window(13, 19),))]
         self.assertEqual(self.ids(intake("R1", at(14, 25)), drivers), ("D1",))
         self.assertEqual(self.ids(intake("R1", at(9, 25)), drivers), ())
 
     def test_구간이_없는_근무표는_shift로_판정한다(self):
-        # 공통 근무표와 구간이 빈 Agent2Availability는 기존 12:00 분할을 쓴다.
+        # 공통 근무표와 구간이 빈 DriverAvailability는 기존 12:00 분할을 쓴다.
         drivers = [
             DriverAvailability("COMMON", True, Shift.AFTERNOON),
-            Agent2Availability("EMPTY", True, Shift.AFTERNOON),
+            DriverAvailability("EMPTY", True, Shift.AFTERNOON),
         ]
         self.assertEqual(self.ids(intake("R1", at(15)), drivers), ("COMMON", "EMPTY"))
         self.assertEqual(self.ids(intake("R1", at(9)), drivers), ())

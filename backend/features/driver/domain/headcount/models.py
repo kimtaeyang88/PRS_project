@@ -75,11 +75,14 @@ def as_route_jobs(jobs: Sequence[DriverJob], work_date: date) -> tuple[RouteJob,
 
 @dataclass(frozen=True, slots=True)
 class TravelRules:
-    """팀 근무조 경계와 평소 이동 기준. 개인별 소요 시간과 간격은 기사의 값으로 조정한다."""
+    """팀 근무조 경계와 평소 이동 기준. 개인별 소요 시간과 간격은 기사의 값으로 조정한다.
+
+    근무조 경계는 배정 기준값(PlanningRules)의 기준 근무 시간과 같다: 오전 05~12시, 오후 12~19시.
+    """
 
     am_start: int = 300
-    am_end: int = 660
-    pm_start: int = 780
+    am_end: int = 720
+    pm_start: int = 720
     pm_end: int = 1140
     contactless_intake_deadline: int = 1140
     # ③과 맞춘 임시 여유. 앞 업무가 끝난 뒤 한 번만 더하며 0분으로도 비교할 수 있다.

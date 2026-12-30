@@ -99,6 +99,7 @@ def _availability(
                 "driver_id": driver.driver_id,
                 "shift": str(driver.shift),
                 "available": driver.available,
+                "location": driver.start_location,
                 **profile,
             }
         )

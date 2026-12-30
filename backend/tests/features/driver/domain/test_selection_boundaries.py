@@ -24,13 +24,12 @@ from features.driver.domain.driver import (
     ConfirmedAssignment,
     Driver,
     DriverAvailability,
+    WorkWindow,
 )
 from features.driver.domain.enums import AssignmentStatus, Leg, Shift, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
 from features.driver.domain.selection.availability import (
-    Agent2Availability,
-    WorkWindow,
     merge_windows,
     validate_work_date,
 )
@@ -57,8 +56,8 @@ def ids(job: DriverJob, drivers, confirmed=()) -> tuple[str, ...]:
     return result.candidates[0].driver_ids
 
 
-def worker(*windows: WorkWindow) -> list[Agent2Availability]:
-    return [Agent2Availability("D1", True, Shift.ALL_DAY, tuple(windows))]
+def worker(*windows: WorkWindow) -> list[DriverAvailability]:
+    return [DriverAvailability("D1", True, Shift.ALL_DAY, tuple(windows))]
 
 
 class WindowEdgeTest(TestCase):
@@ -154,7 +153,7 @@ class ShiftPathTest(TestCase):
 
     KINDS: ClassVar[dict] = {
         "공통 근무표": lambda shift: DriverAvailability("D1", True, shift),
-        "구간이 빈 근무표": lambda shift: Agent2Availability("D1", True, shift),
+        "구간이 빈 근무표": lambda shift: DriverAvailability("D1", True, shift),
         "구간 속성이 None": lambda shift: NoWindowsAttribute("D1", True, shift),
     }
 

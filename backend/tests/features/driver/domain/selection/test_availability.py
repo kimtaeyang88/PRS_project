@@ -2,11 +2,9 @@ from dataclasses import FrozenInstanceError, is_dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
 from unittest import TestCase
 
-from features.driver.domain.driver import DriverAvailability
+from features.driver.domain.driver import DriverAvailability, WorkWindow
 from features.driver.domain.enums import Shift
 from features.driver.domain.selection.availability import (
-    Agent2Availability,
-    WorkWindow,
     merge_windows,
     validate_work_date,
 )
@@ -121,22 +119,22 @@ def window(start_hour: int, end_hour: int) -> WorkWindow:
     )
 
 
-class Agent2AvailabilityTest(TestCase):
+class DriverAvailabilityTest(TestCase):
     def test_공통_근무표를_확장한다(self):
-        row = Agent2Availability("D1", True)
+        row = DriverAvailability("D1", True)
         self.assertIsInstance(row, DriverAvailability)
         self.assertEqual(row.shift, Shift.ALL_DAY)
 
     def test_근무_구간_기본값은_빈_튜플이다(self):
-        row = Agent2Availability("D1", True)
+        row = DriverAvailability("D1", True)
         self.assertEqual(row.work_windows, ())
 
     def test_근무_구간을_담는다(self):
-        row = Agent2Availability("D1", True, Shift.MORNING, (window(5, 11),))
+        row = DriverAvailability("D1", True, Shift.MORNING, (window(5, 11),))
         self.assertEqual(row.work_windows, (window(5, 11),))
 
     def test_값을_바꿀_수_없다(self):
-        row = Agent2Availability("D1", True)
+        row = DriverAvailability("D1", True)
         self.assertTrue(is_dataclass(row))
         with self.assertRaises(FrozenInstanceError):
             row.work_windows = (window(5, 11),)  # type: ignore[misc]

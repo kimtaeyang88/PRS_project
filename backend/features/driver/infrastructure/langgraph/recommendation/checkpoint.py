@@ -22,7 +22,7 @@ from ....application.selection.handoff import (
     SelectionHandoff,
     SelectionRequest,
 )
-from ....domain.driver import ConfirmedAssignment, DriverAvailability
+from ....domain.driver import ConfirmedAssignment, DriverAvailability, WorkWindow
 from ....domain.enums import (
     AssignReason,
     Handover,
@@ -35,7 +35,6 @@ from ....domain.enums import (
 from ....domain.job import BusyInterval, DriverJob, JobKey
 from ....domain.recommendation.ai_adjustment import AiStatus
 from ....domain.rules import PlanningRules
-from ....domain.selection.availability import Agent2Availability, WorkWindow
 from ....domain.service.assignment import (
     AssignmentPlan,
     Chain,
@@ -45,7 +44,6 @@ from ....domain.service.selection import JobCandidates
 
 # 상태에 실리는 타입 (중첩된 타입, 상태 안의 dict 키로 쓰이는 enum 포함)
 _ALLOWED = (
-    Agent2Availability,
     AiStatus,
     AssignmentPlan,
     AssignReason,

@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import asdict, replace
 
+from features.driver.domain.driver import GARAGE
 from features.driver.domain.enums import Shift
 
 from ...domain.headcount.company_car import CompanyRun
@@ -147,7 +148,7 @@ def parse_drivers(
         default = rules.shift_hours(group)
         start = minute(row["start"]) if "start" in row else default[0]
         end = minute(row["end"], end=True) if "end" in row else default[1]
-        origin = row.get("location", "G")
+        origin = row.get("location", GARAGE)
         person = read_rules(
             {k: v for k, v in row.items() if k in PROFILE_FIELDS}, rules, True
         )

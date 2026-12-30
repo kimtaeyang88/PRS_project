@@ -29,11 +29,15 @@ from features.driver.application.selection.handoff import (
 )
 from features.driver.application.selection.select_service import run_selection
 from features.driver.domain.assignment import Assignment
-from features.driver.domain.driver import ConfirmedAssignment, Driver
+from features.driver.domain.driver import (
+    ConfirmedAssignment,
+    Driver,
+    DriverAvailability,
+    WorkWindow,
+)
 from features.driver.domain.enums import AssignmentStatus, Leg, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
-from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.domain.service.selection import JobCandidates, select_candidates
 from features.driver.infrastructure.json_store import JsonStore
 
@@ -133,9 +137,9 @@ J2 = DriverJob("R2", Leg.RELEASE, Terminal.T1, at(11))
 J3 = DriverJob("R3", Leg.INTAKE, Terminal.T1, at(14))
 
 AVAILABILITY = [
-    Agent2Availability("D1", True, work_windows=window(5, 19)),
-    Agent2Availability("D2", True, work_windows=window(5, 19)),
-    Agent2Availability("D3", True, work_windows=window(13, 19)),
+    DriverAvailability("D1", True, work_windows=window(5, 19)),
+    DriverAvailability("D2", True, work_windows=window(5, 19)),
+    DriverAvailability("D3", True, work_windows=window(13, 19)),
 ]
 SAVED = [
     confirmed("A1", "D1", at(9, 0), at(9, 30)),
@@ -208,10 +212,10 @@ class RunSelectionOkTest(TestCase):
         self.assertEqual(handoff.availability[2].work_windows, window(13, 19))
 
     def test_근무_구간이_없는_출근_기사는_결근으로_바뀐_근무표를_넘긴다(self):
-        rows = [*AVAILABILITY, Agent2Availability("D4", True)]
+        rows = [*AVAILABILITY, DriverAvailability("D4", True)]
         handoff, _ = run(availability=rows)
 
-        self.assertEqual(handoff.availability[3], Agent2Availability("D4", False))
+        self.assertEqual(handoff.availability[3], DriverAvailability("D4", False))
         self.assertEqual(handoff.available_count, 3)
 
     def test_가맹점과_날짜로_저장소_세_곳을_조회한다(self):
@@ -240,7 +244,7 @@ class RunSelectionOkTest(TestCase):
         self.assertEqual(handoff.excluded_driver_ids, frozenset({"D1"}))
 
     def test_근무표에_있는_결근_기사도_제외할_수_있다(self):
-        rows = [*AVAILABILITY, Agent2Availability("D4", False)]
+        rows = [*AVAILABILITY, DriverAvailability("D4", False)]
         request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D4"}))
         handoff, _ = run(request, availability=rows)
 
@@ -538,7 +542,7 @@ class RejectionTest(TestCase):
         # D1 2행, D2 3행, D3 1행 → D1·D2만 기사 id 순으로 거부 (available_count가 2배가 되는 것을 막음)
         rows = [
             AVAILABILITY[0],
-            Agent2Availability("D1", False),
+            DriverAvailability("D1", False),
             AVAILABILITY[1],
             AVAILABILITY[1],
             AVAILABILITY[1],

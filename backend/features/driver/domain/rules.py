@@ -6,13 +6,15 @@
 현장 값이 확정되면 여기만 수정
 
 1. PlanningRules
-    - 배정 계산에 쓰는 기준값 (현장에서 답한 이동 시간 포함)과 시간 계산
+    - 배정 계산에 쓰는 기준값 (현장에서 답한 이동 시간, 기준 근무 시간 포함)과 시간 계산
+      기준 근무 시간 (한국 시간): 오전 05~12시, 오후 12~19시, 종일 05~19시
 """
 
 from dataclasses import dataclass
-from datetime import time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
-from .enums import Leg, Terminal, Traffic, Transport
+from .driver import DriverAvailability, WorkWindow
+from .enums import Leg, Shift, Terminal, Traffic, Transport
 
 KST = timezone(timedelta(hours=9))  # 근무 시간을 판단하는 기준 시간대 (한국)
 
@@ -66,9 +68,37 @@ class PlanningRules:
     )
     # 가정 : 비대면 입고 회수 마감 (오후 기사 퇴근 시각에 맞춤)
     contactless_intake_deadline: time = time(19, 0)
-    # 현장 답변 : 근무 시간 오전 05~11시, 오후 13~19시 (예약이 적은 11~13시의 가운데로 나눔)
+    # 현장 답변 : 근무 시간 오전 05~12시, 오후 12~19시, 종일 05~19시 (12시가 오전과 오후의 경계)
+    work_starts_at: time = time(5, 0)
     afternoon_starts_at: time = time(12, 0)
+    work_ends_at: time = time(19, 0)
     max_ai_attempts: int = 2  # 설계서 : AI 조정 최대 시도 횟수
+
+    def shift_hours(self, shift: Shift) -> tuple[time, time]:
+        """
+        근무 시간대의 기준 시작 / 종료 시각 (한국 시간)
+        """
+        if shift is Shift.MORNING:
+            return self.work_starts_at, self.afternoon_starts_at
+        if shift is Shift.AFTERNOON:
+            return self.afternoon_starts_at, self.work_ends_at
+        return self.work_starts_at, self.work_ends_at
+
+    def effective_windows(
+        self, availability: DriverAvailability, work_date: date
+    ) -> tuple[WorkWindow, ...]:
+        """
+        기사의 근무 구간 (구간이 있으면 그대로, 없으면 근무 시간대의 기준 시간으로 구간 하나)
+        """
+        if availability.work_windows:
+            return availability.work_windows
+        start, end = self.shift_hours(availability.shift)
+        return (
+            WorkWindow(
+                datetime.combine(work_date, start, KST),
+                datetime.combine(work_date, end, KST),
+            ),
+        )
 
     def travel(self, leg: Leg, terminal: Terminal) -> timedelta:
         """

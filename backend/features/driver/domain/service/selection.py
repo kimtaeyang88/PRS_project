@@ -163,10 +163,8 @@ def select_candidates(
         for d in working
     }
 
-    # 3. 기사별 근무 구간 꺼내기
-    # 공통 entity 병합 전 임시 방식: 공통 DriverAvailability에는 근무 구간이 없어 속성이 있을 때만 사용
-    # (가능 기사 선별 근무표의 work_windows, 빈 값이면 None으로 두어 shift 판정)
-    windows = {d.driver_id: getattr(d, "work_windows", None) or None for d in working}
+    # 3. 기사별 근무 구간 꺼내기 (구간이 비어 있으면 None으로 두어 shift로 판정)
+    windows = {d.driver_id: d.work_windows or None for d in working}
 
     # 4. 예약마다 근무 시간과 일정 간격이 맞는 기사 선별
     candidates = []

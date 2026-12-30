@@ -10,6 +10,7 @@ from features.driver.domain.driver import (
     ConfirmedAssignment,
     Driver,
     DriverAvailability,
+    WorkWindow,
 )
 from features.driver.domain.enums import (
     AssignmentStatus,
@@ -19,7 +20,6 @@ from features.driver.domain.enums import (
     Terminal,
 )
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
-from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.infrastructure.json_store import JsonStore
 
 KST = timezone(timedelta(hours=9))
@@ -219,11 +219,11 @@ class ReadTest(JsonStoreTestCase):
         self.assertEqual(
             rows,
             [
-                Agent2Availability("D1", True, Shift.MORNING, (win(5, 11),)),
-                Agent2Availability("D2", False, Shift.ALL_DAY, (win(5, 19),)),
+                DriverAvailability("D1", True, Shift.MORNING, (win(5, 11),)),
+                DriverAvailability("D2", False, Shift.ALL_DAY, (win(5, 19),)),
             ],
         )
-        self.assertTrue(all(isinstance(r, Agent2Availability) for r in rows))
+        self.assertTrue(all(isinstance(r, DriverAvailability) for r in rows))
         other = run(JsonStore(self.dir).list_availability("CO1", OTHER_DAY))
         self.assertEqual([r.driver_id for r in other], ["D2"])
         self.assertEqual(
@@ -243,7 +243,7 @@ class ReadTest(JsonStoreTestCase):
             ],
         )
         (row,) = run(JsonStore(self.dir).list_availability("CO1", DAY))
-        self.assertEqual(row, Agent2Availability("D1", True, Shift.ALL_DAY, ()))
+        self.assertEqual(row, DriverAvailability("D1", True, Shift.ALL_DAY, ()))
 
     def test_옛_work_start_work_end_열은_읽지_않는다(self):
         row = {k: v for k, v in AVAILABILITY[0].items() if k != "work_windows"}
@@ -679,10 +679,10 @@ class ValidationTest(JsonStoreTestCase):
                             "CO1",
                             DAY,
                             [
-                                Agent2Availability(
+                                DriverAvailability(
                                     "D1", True, work_windows=(win(5, 19),)
                                 ),
-                                Agent2Availability(
+                                DriverAvailability(
                                     driver_id, True, work_windows=(win(5, 19),)
                                 ),
                             ],
@@ -697,7 +697,7 @@ class ValidationTest(JsonStoreTestCase):
             store.save_availability(
                 "CO1",
                 DAY,
-                [Agent2Availability("D5", True, work_windows=(win(9, 18),))],
+                [DriverAvailability("D5", True, work_windows=(win(9, 18),))],
             )
         )
         self.assertEqual(
@@ -879,7 +879,7 @@ class MemoryWriteTest(JsonStoreTestCase):
                     "CO1",
                     DAY,
                     [
-                        Agent2Availability("D2", True, work_windows=(win(9, 18),)),
+                        DriverAvailability("D2", True, work_windows=(win(9, 18),)),
                         DriverAvailability("D1", True, Shift.MORNING),
                     ],
                 )
@@ -901,15 +901,15 @@ class MemoryWriteTest(JsonStoreTestCase):
                 DAY,
                 [
                     DriverAvailability("D1", False, Shift.AFTERNOON),
-                    Agent2Availability("D2", True),
+                    DriverAvailability("D2", True),
                 ],
             )
         )
         self.assertEqual(
             run(store.list_availability("CO1", DAY)),
             [
-                Agent2Availability("D1", False, Shift.AFTERNOON, ()),
-                Agent2Availability("D2", True, Shift.ALL_DAY, ()),
+                DriverAvailability("D1", False, Shift.AFTERNOON, ()),
+                DriverAvailability("D2", True, Shift.ALL_DAY, ()),
             ],
         )
 
@@ -931,7 +931,7 @@ class MemoryWriteTest(JsonStoreTestCase):
                         store.save_availability(
                             "CO1",
                             DAY,
-                            [Agent2Availability("D1", True, work_windows=(window,))],
+                            [DriverAvailability("D1", True, work_windows=(window,))],
                         )
                     )
                 self.assertEqual(run(store.list_availability("CO1", DAY)), before)
@@ -951,7 +951,7 @@ class MemoryWriteTest(JsonStoreTestCase):
         )
         run(
             store.save_availability(
-                "CO1", DAY, [Agent2Availability("D1", True, work_windows=windows)]
+                "CO1", DAY, [DriverAvailability("D1", True, work_windows=windows)]
             )
         )
         saved = run(store.list_availability("CO1", DAY))
@@ -961,9 +961,9 @@ class MemoryWriteTest(JsonStoreTestCase):
         store = JsonStore(self.dir)
         before = run(store.list_availability("CO1", DAY))
         rows = [
-            Agent2Availability("D1", True, work_windows=(win(5, 11),)),
-            Agent2Availability("D2", False),
-            Agent2Availability("D1", False),
+            DriverAvailability("D1", True, work_windows=(win(5, 11),)),
+            DriverAvailability("D2", False),
+            DriverAvailability("D1", False),
         ]
         with self.assertRaises(ValueError) as caught:
             run(store.save_availability("CO1", DAY, rows))
@@ -995,7 +995,7 @@ class MemoryWriteTest(JsonStoreTestCase):
                 "CO1",
                 DAY,
                 [
-                    Agent2Availability("D2", True, Shift.AFTERNOON, (win(13, 19),)),
+                    DriverAvailability("D2", True, Shift.AFTERNOON, (win(13, 19),)),
                     DriverAvailability("D1", False),
                 ],
             )
@@ -1003,8 +1003,8 @@ class MemoryWriteTest(JsonStoreTestCase):
         self.assertEqual(
             run(store.list_availability("CO1", DAY)),
             [
-                Agent2Availability("D2", True, Shift.AFTERNOON, (win(13, 19),)),
-                Agent2Availability("D1", False, Shift.ALL_DAY, ()),
+                DriverAvailability("D2", True, Shift.AFTERNOON, (win(13, 19),)),
+                DriverAvailability("D1", False, Shift.ALL_DAY, ()),
             ],
         )
         self.assertEqual(

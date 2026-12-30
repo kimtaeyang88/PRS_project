@@ -28,10 +28,14 @@ from features.driver.application.selection.handoff import (
 )
 from features.driver.application.selection.select_service import run_selection
 from features.driver.domain.assignment import Assignment
-from features.driver.domain.driver import ConfirmedAssignment, Driver
+from features.driver.domain.driver import (
+    ConfirmedAssignment,
+    Driver,
+    DriverAvailability,
+    WorkWindow,
+)
 from features.driver.domain.enums import AssignmentStatus, Leg, Shift, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
-from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.infrastructure.json_store import JsonStore
 from features.driver.infrastructure.langgraph.selection.graph import (
     SELECTION_NODE,
@@ -65,7 +69,7 @@ class Stores:
             [DriverJob("R1", Leg.INTAKE, Terminal.T1, at(10))] if jobs is None else jobs
         )
         self.availability = (
-            [Agent2Availability("D1", True, work_windows=(WorkWindow(at(5), at(19)),))]
+            [DriverAvailability("D1", True, work_windows=(WorkWindow(at(5), at(19)),))]
             if availability is None
             else availability
         )
@@ -270,7 +274,7 @@ class PrivacyTest(TestCase):
             DriverJob("R1", Leg.INTAKE, Terminal.T1, at(10)),
             DriverJob("R1", Leg.INTAKE, Terminal.T2, at(11)),
         ]
-        d1 = Agent2Availability("D1", True, work_windows=(WorkWindow(at(5), at(19)),))
+        d1 = DriverAvailability("D1", True, work_windows=(WorkWindow(at(5), at(19)),))
         cases = {
             IssueCode.INVALID_REQUEST: (SelectionRequest(" CO1", DAY), Stores()),
             IssueCode.STORE_ERROR: (
@@ -367,7 +371,7 @@ class CheckpointerTest(TestCase):
         window = restored.availability[0].work_windows[0]
         self.assertEqual(window.start, at(5))
         self.assertEqual(window.start.utcoffset(), timedelta(hours=9))
-        self.assertIsInstance(restored.availability[0], Agent2Availability)
+        self.assertIsInstance(restored.availability[0], DriverAvailability)
         self.assertIs(restored.availability[0].shift, Shift.ALL_DAY)
 
     def test_후보가_있는_결과도_복원한다(self):

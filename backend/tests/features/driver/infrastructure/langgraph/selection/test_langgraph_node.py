@@ -29,11 +29,15 @@ from features.driver.application.selection.handoff import (
 )
 from features.driver.application.selection.select_service import run_selection
 from features.driver.domain.assignment import Assignment
-from features.driver.domain.driver import ConfirmedAssignment, Driver
+from features.driver.domain.driver import (
+    ConfirmedAssignment,
+    Driver,
+    DriverAvailability,
+    WorkWindow,
+)
 from features.driver.domain.enums import AssignmentStatus, Leg, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
-from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.domain.service.selection import JobCandidates
 from features.driver.infrastructure.langgraph.selection.graph import (
     SELECTION_NODE,
@@ -125,9 +129,9 @@ J2 = DriverJob("R2", Leg.RELEASE, Terminal.T1, at(11))
 J3 = DriverJob("R3", Leg.INTAKE, Terminal.T1, at(14))
 
 AVAILABILITY = [
-    Agent2Availability("D1", True, work_windows=window(5, 19)),
-    Agent2Availability("D2", True, work_windows=window(5, 19)),
-    Agent2Availability("D3", True, work_windows=window(13, 19)),
+    DriverAvailability("D1", True, work_windows=window(5, 19)),
+    DriverAvailability("D2", True, work_windows=window(5, 19)),
+    DriverAvailability("D3", True, work_windows=window(13, 19)),
 ]
 SAVED = [
     other("A1", "D1", at(9, 0), at(9, 30)),
