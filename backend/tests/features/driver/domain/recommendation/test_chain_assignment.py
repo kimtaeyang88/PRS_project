@@ -6,8 +6,7 @@ from features.driver.domain.driver import ConfirmedAssignment, DriverAvailabilit
 from features.driver.domain.enums import Leg, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.recommendation.chain_assignment import chain_unassigned
-from features.driver.domain.recommendation.travel_times import FieldRules
-from features.driver.domain.rules import KST
+from features.driver.domain.rules import KST, FieldRules
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.selection import select_candidates
 

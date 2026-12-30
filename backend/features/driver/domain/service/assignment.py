@@ -1,7 +1,7 @@
 """
-<에이전트 3 : 배치 추천 규칙>
+<배치 추천 규칙>
 
-- 에이전트 2가 추린 가능 기사 후보 중 예약마다 실제로 보낼 기사 1명과 시간 구간을 추천
+- 가능 기사 선별이 추린 가능 기사 후보 중 예약마다 실제로 보낼 기사 1명과 시간 구간을 추천
 - 관리자가 승인하기 전까지는 추천일 뿐이며 확정이 아님
 
 1. RecommendedAssignment
@@ -13,7 +13,7 @@
 4. 배치 조정과 함께 쓰는 함수
     - placement_order : 고르기 어려운 작업부터 정렬
     - build_plan : 여유 시간을 계산해 추천표 완성
-5. 기사를 고를 때 쓰는 함수 (agent_3에서도 사용)
+5. 기사를 고를 때 쓰는 함수 (domain/recommendation에서도 사용)
     - Choice : 기사 1명을 골랐을 때의 조건
     - gap_to_nearest : 가장 가까운 일정까지의 여유 시간
     - choose : 가장 알맞은 기사와 이유 선택
@@ -21,7 +21,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import AssignReason
@@ -44,6 +44,30 @@ class RecommendedAssignment:
 
 
 @dataclass(frozen=True)
+class Chain:
+    """
+    기사 1명이 이어서 하는 출고 1건 + 입고 1건
+    """
+
+    release_key: JobKey  # 먼저 하는 출고
+    intake_key: JobKey  # 이어서 하는 입고
+    start: datetime  # 차고지 출발
+    handed_over_at: datetime  # 출고 차를 넘긴 시각
+    picked_up_at: datetime  # 입고 차를 받는 시각
+    end: datetime  # 차고지 복귀
+
+    @property
+    def intervals(self) -> tuple[BusyInterval, BusyInterval]:
+        """
+        출고와 입고의 시간 (차를 넘긴 시각을 기준으로 나눔)
+        """
+        return (
+            BusyInterval(self.release_key, self.start, self.handed_over_at),
+            BusyInterval(self.intake_key, self.handed_over_at, self.end),
+        )
+
+
+@dataclass(frozen=True)
 class AssignmentPlan:
     """
     전체 배정 추천표
@@ -51,6 +75,7 @@ class AssignmentPlan:
 
     recommendations: tuple[RecommendedAssignment, ...]  # 추천 결과 (출발 시각 순)
     unassigned_keys: tuple[JobKey, ...]  # 추천하지 못해 관리자가 정해야 하는 작업
+    chains: tuple[Chain, ...] = ()  # 기사 1명이 이어서 하는 출고 + 입고
 
 
 @dataclass(frozen=True)
@@ -160,7 +185,7 @@ def build_plan(
 # 배치 추천
 def recommend_assignments(
     jobs: Sequence[DriverJob],  # 배정할 예약
-    candidates: Sequence[JobCandidates],  # 에이전트 2가 고른 가능 기사
+    candidates: Sequence[JobCandidates],  # 가능 기사 선별이 고른 가능 기사
     drivers: Sequence[DriverAvailability],  # 기사 출근 정보
     rules: PlanningRules,  # 기준값
     confirmed: Sequence[ConfirmedAssignment] = (),  # 이미 확정된 배정

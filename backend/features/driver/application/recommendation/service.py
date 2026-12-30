@@ -29,17 +29,17 @@ from ...domain.recommendation.ai_adjustment import (
     can_adjust,
     can_retry,
 )
-from ...domain.recommendation.chain_assignment import ChainedPlan, chain_unassigned
+from ...domain.recommendation.chain_assignment import chain_unassigned
 from ...domain.recommendation.company_car import apply_company_car, suggest_company_car
-from ...domain.recommendation.travel_times import FieldRules
-from ...domain.service.assignment import recommend_assignments
+from ...domain.rules import FieldRules
+from ...domain.service.assignment import AssignmentPlan, recommend_assignments
 from .ports import PlanAdjuster
 from .results import RecommendationInput
 
 
 class RecommendationService:
     """
-    에이전트 3의 배치 추천 유스케이스 묶음
+    배치 추천 유스케이스 묶음
     """
 
     def __init__(
@@ -50,7 +50,7 @@ class RecommendationService:
         self._rules = rules
         self._adjuster = adjuster
 
-    def recommend(self, data: RecommendationInput) -> ChainedPlan:
+    def recommend(self, data: RecommendationInput) -> AssignmentPlan:
         """
         규칙으로 작업마다 보낼 기사 추천
         """
@@ -64,7 +64,7 @@ class RecommendationService:
             plan, data.jobs, data.candidates, self._rules, data.confirmed
         )
 
-    def needs_ai(self, plan: ChainedPlan) -> bool:
+    def needs_ai(self, plan: AssignmentPlan) -> bool:
         """
         AI가 연결되어 있고 맡길 배정이 있는지 확인
         """
@@ -79,9 +79,9 @@ class RecommendationService:
     async def adjust_with_ai(
         self,
         data: RecommendationInput,
-        plan: ChainedPlan,
+        plan: AssignmentPlan,
         problems: Sequence[str] = (),
-    ) -> ChainedPlan:
+    ) -> AssignmentPlan:
         """
         AI에게 조정을 요청하고 도메인 규칙으로 확인 (어긋나면 InvalidPlan 발생)
         """
@@ -103,7 +103,7 @@ class RecommendationService:
         )
 
     def suggest_company_car(
-        self, data: RecommendationInput, plan: ChainedPlan
+        self, data: RecommendationInput, plan: AssignmentPlan
     ) -> tuple[ConfirmedAssignment, ...]:
         """
         갈 기사가 없는 작업 중 회사 차량이 있으면 가능한 배정 찾기
@@ -120,10 +120,10 @@ class RecommendationService:
     def apply_company_car(
         self,
         data: RecommendationInput,
-        plan: ChainedPlan,
+        plan: AssignmentPlan,
         suggestions: Sequence[ConfirmedAssignment],
         approved: Collection[JobKey],
-    ) -> ChainedPlan:
+    ) -> AssignmentPlan:
         """
         관리자가 회사 차량을 승인한 배정을 추천표에 추가
         """

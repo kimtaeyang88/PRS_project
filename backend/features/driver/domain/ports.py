@@ -5,6 +5,12 @@
 실제로 DB에서 읽고 쓰는 코드는 infrastructure에서 구현
 모든 기능은 가맹점 식별자(company_id)를 받아 그 가맹점의 정보만 다룸
 
+저장소 구현의 오류 계약 (DriverRepository / AssignmentRepository / DriverJobRepository 구현 모두 같음)
+    - 읽을 수 없는 값이나 파일을 만나면 ValueError / FileNotFoundError를 냄
+      (가능 기사 선별 서비스는 이 둘만 STORE_ERROR로 바꿔 돌려주고, 다른 예외는 그대로 나감)
+    - 서비스가 예외 메시지(str(error))를 STORE_ERROR 메시지에 그대로 담아 배치 추천까지 넘기므로
+      두 예외의 메시지에는 개인정보(이름, 전화번호 등)와 파일 경로를 담지 않고 식별자(파일 이름, 열 이름, 행 id)만 담음
+
 1. DriverRepository
     - 기사 정보와 근무표
 2. AssignmentRepository

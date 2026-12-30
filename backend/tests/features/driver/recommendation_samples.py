@@ -1,4 +1,4 @@
-"""에이전트 3 테스트에 쓰는 가짜 데이터 (에이전트 2의 결과를 흉내 낸 명단 포함)"""
+"""배치 추천 테스트에 쓰는 가짜 데이터 (가능 기사 선별의 결과를 흉내 낸 명단 포함)"""
 
 from datetime import datetime, timedelta, timezone
 

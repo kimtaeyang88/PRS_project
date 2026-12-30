@@ -5,23 +5,21 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import TestCase
 
-from features.driver.domain.assignment import AssignmentConflict
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    Assignment,
-    AssignmentStatus,
-    BusyInterval,
+from features.driver.domain.assignment import Assignment, AssignmentConflict
+from features.driver.domain.driver import (
     ConfirmedAssignment,
     Driver,
     DriverAvailability,
-    DriverJob,
+)
+from features.driver.domain.enums import (
+    AssignmentStatus,
     Handover,
-    JobKey,
     Leg,
     Shift,
     Terminal,
-    WorkWindow,
 )
+from features.driver.domain.job import BusyInterval, DriverJob, JobKey
+from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.infrastructure.json_store import JsonStore
 
 KST = timezone(timedelta(hours=9))

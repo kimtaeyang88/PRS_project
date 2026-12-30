@@ -24,7 +24,7 @@ def intake(rid, when, terminal=Terminal.T1, handover=Handover.FACE_TO_FACE):
 
 @dataclass(frozen=True)
 class Window:
-    """근무 구간 (공통 테스트가 agent_2를 가져오지 않도록 모양만 같은 객체)"""
+    """근무 구간 (공통 테스트가 가능 기사 선별 코드를 가져오지 않도록 모양만 같은 객체)"""
 
     start: datetime
     end: datetime

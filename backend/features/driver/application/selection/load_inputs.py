@@ -17,17 +17,14 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
+from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
+from features.driver.domain.job import DriverJob
 from features.driver.domain.ports import (
     AssignmentRepository,
     DriverJobRepository,
     DriverRepository,
 )
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    ConfirmedAssignment,
-    DriverAvailability,
-    DriverJob,
-)
+from features.driver.domain.selection.availability import Agent2Availability
 
 
 @dataclass(frozen=True)

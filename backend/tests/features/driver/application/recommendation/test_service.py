@@ -2,7 +2,7 @@ from unittest import IsolatedAsyncioTestCase
 
 from features.driver.application.recommendation.service import RecommendationService
 from features.driver.domain.enums import AssignReason
-from features.driver.domain.recommendation.travel_times import FieldRules
+from features.driver.domain.rules import FieldRules
 from features.driver.domain.service.adjustment import InvalidPlan
 from tests.features.driver.recommendation_samples import (
     BAD_CHANGE,

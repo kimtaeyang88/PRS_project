@@ -1,4 +1,4 @@
-"""agent 2 LangGraph 노드 확인: 그래프를 실제로 compile하고 ainvoke로 실행한다.
+"""가능 기사 선별 LangGraph 노드 확인: 그래프를 실제로 compile하고 ainvoke로 실행한다.
 
 저장소는 포트를 흉내 낸 가짜(in-memory)로 만든다. 날짜 2027-01-05(KST), 가맹점 CO1.
 
@@ -23,32 +23,24 @@ from unittest import TestCase
 from langgraph.graph import END, START, StateGraph
 
 from features.driver.application.selection.handoff import (
-    Agent2Handoff,
-    Agent2Request,
     IssueCode,
+    SelectionHandoff,
+    SelectionRequest,
 )
 from features.driver.application.selection.select_service import run_selection
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    Assignment,
-    AssignmentStatus,
-    BusyInterval,
-    ConfirmedAssignment,
-    Driver,
-    DriverJob,
-    JobKey,
-    Leg,
-    PlanningRules,
-    Terminal,
-    WorkWindow,
-)
+from features.driver.domain.assignment import Assignment
+from features.driver.domain.driver import ConfirmedAssignment, Driver
+from features.driver.domain.enums import AssignmentStatus, Leg, Terminal
+from features.driver.domain.job import BusyInterval, DriverJob, JobKey
+from features.driver.domain.rules import PlanningRules
+from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.domain.service.selection import JobCandidates
 from features.driver.infrastructure.langgraph.selection.graph import (
-    AGENT2_NODE,
-    build_agent2_graph,
-    make_agent2_node,
+    SELECTION_NODE,
+    build_selection_graph,
+    make_selection_node,
 )
-from features.driver.infrastructure.langgraph.selection.state import Agent2GraphState
+from features.driver.infrastructure.langgraph.selection.state import SelectionGraphState
 
 KST = timezone(timedelta(hours=9))
 DAY = date(2027, 1, 5)
@@ -152,7 +144,7 @@ def stores(jobs=(J1, J2, J3), saved=SAVED, drivers_error=None):
 
 
 def run_graph(state, graph_stores, rules=None):
-    graph = build_agent2_graph(*graph_stores, rules)
+    graph = build_selection_graph(*graph_stores, rules)
     return asyncio.run(graph.ainvoke(state))
 
 
@@ -161,15 +153,15 @@ def run_direct(request, graph_stores, rules=None):
 
 
 def request_state(**kwargs):
-    return {"agent2_request": Agent2Request("CO1", DAY, **kwargs)}
+    return {"selection_request": SelectionRequest("CO1", DAY, **kwargs)}
 
 
 class GraphOkTest(TestCase):
     def test_정상이면_손계산_후보를_넘김_데이터로_돌려준다(self):
         result = run_graph(request_state(), stores())
 
-        handoff = result["agent2_handoff"]
-        self.assertIsInstance(handoff, Agent2Handoff)
+        handoff = result["selection_handoff"]
+        self.assertIsInstance(handoff, SelectionHandoff)
         self.assertTrue(handoff.ok)
         self.assertEqual(
             handoff.candidates,
@@ -184,11 +176,11 @@ class GraphOkTest(TestCase):
         self.assertEqual((handoff.company_id, handoff.work_date), ("CO1", DAY))
 
     def test_같은_요청의_run_selection_결과와_같다(self):
-        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
-        graph_result = run_graph({"agent2_request": request}, stores())
+        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
+        graph_result = run_graph({"selection_request": request}, stores())
         direct = run_direct(request, stores())
 
-        self.assertEqual(graph_result["agent2_handoff"], direct)
+        self.assertEqual(graph_result["selection_handoff"], direct)
         # D1 제외: J1 (D2) / J2 가능 기사 없음 / J3 (D2, D3)
         self.assertEqual(
             direct.candidates,
@@ -203,25 +195,25 @@ class GraphOkTest(TestCase):
         state = request_state()
         result = run_graph(state, stores())
 
-        self.assertEqual(set(result), {"agent2_request", "agent2_handoff"})
-        self.assertEqual(result["agent2_request"], state["agent2_request"])
+        self.assertEqual(set(result), {"selection_request", "selection_handoff"})
+        self.assertEqual(result["selection_request"], state["selection_request"])
 
     def test_기준값을_그래프에_넘기면_선별에_반영된다(self):
         # 간격 60분: J1의 D2는 10:25+60=11:25 > 11:20이라 불가, D1도 불가 → 가능한 기사 없음
         result = run_graph(request_state(), stores(), PlanningRules(min_gap_minutes=60))
 
-        handoff = result["agent2_handoff"]
+        handoff = result["selection_handoff"]
         self.assertEqual(handoff.candidates[0], JobCandidates(J1.key, ()))
         self.assertIn(J1.key, handoff.unassignable_keys)
 
-    def test_그래프는_agent2_노드_하나로_이어진다(self):
-        graph = build_agent2_graph(*stores())
+    def test_그래프는_선별_노드_하나로_이어진다(self):
+        graph = build_selection_graph(*stores())
         drawn = graph.get_graph()
 
-        self.assertEqual(set(drawn.nodes), {START, AGENT2_NODE, END})
+        self.assertEqual(set(drawn.nodes), {START, SELECTION_NODE, END})
         self.assertEqual(
             {(e.source, e.target) for e in drawn.edges},
-            {(START, AGENT2_NODE), (AGENT2_NODE, END)},
+            {(START, SELECTION_NODE), (SELECTION_NODE, END)},
         )
 
 
@@ -230,7 +222,7 @@ class GraphInputErrorTest(TestCase):
         naive = DriverJob("R1", Leg.INTAKE, Terminal.T1, datetime(2027, 1, 5, 10))
         result = run_graph(request_state(), stores(jobs=(naive, J2)))
 
-        handoff = result["agent2_handoff"]
+        handoff = result["selection_handoff"]
         self.assertFalse(handoff.ok)
         self.assertEqual([e.code for e in handoff.errors], [IssueCode.NAIVE_TIME])
         self.assertEqual(handoff.errors[0].ref, "R1:INTAKE")
@@ -241,10 +233,10 @@ class GraphInputErrorTest(TestCase):
 
     def test_요청_형식_오류는_저장소를_조회하지_않고_INVALID_REQUEST를_돌려준다(self):
         graph_stores = stores()
-        state = {"agent2_request": Agent2Request(" ", DAY)}
+        state = {"selection_request": SelectionRequest(" ", DAY)}
         result = run_graph(state, graph_stores)
 
-        handoff = result["agent2_handoff"]
+        handoff = result["selection_handoff"]
         self.assertEqual([e.code for e in handoff.errors], [IssueCode.INVALID_REQUEST])
         self.assertEqual(handoff.errors[0].ref, "company_id")
         self.assertEqual(graph_stores[0].calls, [])
@@ -254,7 +246,7 @@ class GraphInputErrorTest(TestCase):
             request_state(), stores(drivers_error=ValueError("drivers.json 값 오류"))
         )
 
-        handoff = result["agent2_handoff"]
+        handoff = result["selection_handoff"]
         self.assertEqual([e.code for e in handoff.errors], [IssueCode.STORE_ERROR])
 
     def test_저장소의_그_밖의_예외는_run_selection처럼_그래프_밖으로_나간다(self):
@@ -262,7 +254,7 @@ class GraphInputErrorTest(TestCase):
             run_graph(request_state(), stores(drivers_error=RuntimeError("연결 끊김")))
         with self.assertRaises(RuntimeError):
             run_direct(
-                Agent2Request("CO1", DAY),
+                SelectionRequest("CO1", DAY),
                 stores(drivers_error=RuntimeError("연결 끊김")),
             )
 
@@ -271,10 +263,10 @@ class GraphMissingRequestTest(TestCase):
     def assert_invalid_request(self, state, graph_stores):
         result = run_graph(state, graph_stores)
 
-        handoff = result["agent2_handoff"]
+        handoff = result["selection_handoff"]
         self.assertFalse(handoff.ok)
         self.assertEqual([e.code for e in handoff.errors], [IssueCode.INVALID_REQUEST])
-        self.assertEqual(handoff.errors[0].ref, "agent2_request")
+        self.assertEqual(handoff.errors[0].ref, "selection_request")
         self.assertEqual(handoff.candidates, ())
         # 요청이 없어 가맹점·근무일을 알 수 없으므로 빈 값으로 채움
         self.assertEqual((handoff.company_id, handoff.work_date), ("", date.min))
@@ -287,18 +279,18 @@ class GraphMissingRequestTest(TestCase):
         self.assert_invalid_request({}, stores())
 
     def test_요청_값이_None이면_INVALID_REQUEST를_돌려준다(self):
-        self.assert_invalid_request({"agent2_request": None}, stores())
+        self.assert_invalid_request({"selection_request": None}, stores())
 
     def test_요청_타입이_다르면_INVALID_REQUEST를_돌려준다(self):
         for wrong in ({"company_id": "CO1", "work_date": DAY}, "CO1", 1):
             with self.subTest(wrong=wrong):
-                self.assert_invalid_request({"agent2_request": wrong}, stores())
+                self.assert_invalid_request({"selection_request": wrong}, stores())
 
     def test_오류_메시지에_받은_값을_넣지_않는다(self):
         secret = "010-1234-5678"
-        result = run_graph({"agent2_request": secret}, stores())
+        result = run_graph({"selection_request": secret}, stores())
 
-        self.assertNotIn(secret, result["agent2_handoff"].errors[0].message)
+        self.assertNotIn(secret, result["selection_handoff"].errors[0].message)
 
 
 class GraphReselectionTest(TestCase):
@@ -308,7 +300,7 @@ class GraphReselectionTest(TestCase):
             request_state(target_job_keys=frozenset({J2.key, J1.key})), stores()
         )
 
-        handoff = result["agent2_handoff"]
+        handoff = result["selection_handoff"]
         self.assertTrue(handoff.ok)
         self.assertEqual(
             handoff.candidates,
@@ -320,14 +312,14 @@ class GraphReselectionTest(TestCase):
         #   → J1: D1 불가(09:30+10=09:40 > 09:35, A1은 다른 작업이라 그대로 씀), D2 가능 → (D2)
         # 빼지 않으면 D2의 자기 배정과 겹쳐 후보가 없어짐
         saved = [*SAVED, assignment("A3", "D2", J1.key, at(9, 35), at(10, 25))]
-        request = Agent2Request("CO1", DAY, target_job_keys=frozenset({J1.key}))
-        result = run_graph({"agent2_request": request}, stores(saved=saved))
+        request = SelectionRequest("CO1", DAY, target_job_keys=frozenset({J1.key}))
+        result = run_graph({"selection_request": request}, stores(saved=saved))
 
         self.assertEqual(
-            result["agent2_handoff"].candidates, (JobCandidates(J1.key, ("D2",)),)
+            result["selection_handoff"].candidates, (JobCandidates(J1.key, ("D2",)),)
         )
         self.assertEqual(
-            result["agent2_handoff"], run_direct(request, stores(saved=saved))
+            result["selection_handoff"], run_direct(request, stores(saved=saved))
         )
 
     def test_그날_작업에_없는_대상은_UNKNOWN_TARGET_JOB이다(self):
@@ -336,14 +328,14 @@ class GraphReselectionTest(TestCase):
             request_state(target_job_keys=frozenset({missing})), stores()
         )
 
-        handoff = result["agent2_handoff"]
+        handoff = result["selection_handoff"]
         self.assertEqual(
             [e.code for e in handoff.errors], [IssueCode.UNKNOWN_TARGET_JOB]
         )
         self.assertEqual(handoff.errors[0].ref, "R9:INTAKE")
 
 
-class WideState(Agent2GraphState):
+class WideState(SelectionGraphState):
     """다른 담당자의 키가 함께 있는 상태를 흉내 낸 확장 상태 (병합된 상태 모양)"""
 
     other_result: dict
@@ -353,18 +345,18 @@ class WideState(Agent2GraphState):
 class GraphKeepOtherKeysTest(TestCase):
     def wide_graph(self):
         graph = StateGraph(WideState)
-        graph.add_node(AGENT2_NODE, make_agent2_node(*stores()))
-        graph.add_edge(START, AGENT2_NODE)
-        graph.add_edge(AGENT2_NODE, END)
+        graph.add_node(SELECTION_NODE, make_selection_node(*stores()))
+        graph.add_edge(START, SELECTION_NODE)
+        graph.add_edge(SELECTION_NODE, END)
         return graph.compile()
 
-    def test_노드는_agent2_handoff_키만_돌려준다(self):
-        node = make_agent2_node(*stores())
+    def test_노드는_selection_handoff_키만_돌려준다(self):
+        node = make_selection_node(*stores())
         update = asyncio.run(
-            node({"agent2_request": Agent2Request("CO1", DAY), "note": "그대로"})
+            node({"selection_request": SelectionRequest("CO1", DAY), "note": "그대로"})
         )
 
-        self.assertEqual(set(update), {"agent2_handoff"})
+        self.assertEqual(set(update), {"selection_handoff"})
 
     def test_다른_상태_키는_실행_뒤에도_그대로_남는다(self):
         other_result = {"ids": [1, 2]}
@@ -376,13 +368,13 @@ class GraphKeepOtherKeysTest(TestCase):
 
         self.assertEqual(result["other_result"], {"ids": [1, 2]})
         self.assertEqual(result["note"], "그대로")
-        self.assertTrue(result["agent2_handoff"].ok)
+        self.assertTrue(result["selection_handoff"].ok)
 
-    def test_agent2_handoff가_이미_있으면_새_결과로_바뀐다(self):
-        old = Agent2Handoff("CO0", date(2020, 1, 1), available_count=99)
+    def test_selection_handoff가_이미_있으면_새_결과로_바뀐다(self):
+        old = SelectionHandoff("CO0", date(2020, 1, 1), available_count=99)
         result = asyncio.run(
-            self.wide_graph().ainvoke({**request_state(), "agent2_handoff": old})
+            self.wide_graph().ainvoke({**request_state(), "selection_handoff": old})
         )
 
-        self.assertEqual(result["agent2_handoff"].company_id, "CO1")
-        self.assertEqual(result["agent2_handoff"].available_count, 3)
+        self.assertEqual(result["selection_handoff"].company_id, "CO1")
+        self.assertEqual(result["selection_handoff"].available_count, 3)

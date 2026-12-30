@@ -1,6 +1,6 @@
-"""agent 2 LangGraph 그래프를 로컬 더미 시나리오(tests/fixtures/driver)로 실행해 확인한다.
+"""가능 기사 선별 LangGraph 그래프를 로컬 더미 시나리오(tests/fixtures/driver)로 실행해 확인한다.
 
-경로: JsonStore + input.json -> build_agent2_graph().ainvoke -> agent2_handoff
+경로: JsonStore + input.json -> build_selection_graph().ainvoke -> selection_handoff
 후보·불가 작업·출근 인원을 expected.json의 손계산 기대값과 비교하고, run_selection 직접 호출 결과와도 같은지 본다.
 tests/fixtures/driver 폴더는 커밋하지 않는 로컬 더미라서 폴더가 없으면(CI) 건너뛴다.
 알려진 차이(known_gap)가 있는 시나리오는 쓰지 않는다.
@@ -13,14 +13,16 @@ from pathlib import Path
 from unittest import TestCase, skipUnless
 
 from features.driver.application.selection.handoff import (
-    Agent2Handoff,
-    Agent2Request,
     IssueCode,
+    SelectionHandoff,
+    SelectionRequest,
 )
 from features.driver.application.selection.select_service import run_selection
-from features.driver.domain.selection.entities import JobKey
+from features.driver.domain.job import JobKey
 from features.driver.infrastructure.json_store import JsonStore
-from features.driver.infrastructure.langgraph.selection.graph import build_agent2_graph
+from features.driver.infrastructure.langgraph.selection.graph import (
+    build_selection_graph,
+)
 
 FIXTURES = Path(__file__).resolve().parents[5] / "fixtures" / "driver"
 
@@ -40,26 +42,26 @@ def key_text(key: JobKey) -> str:
     return f"{key.reservation_id}:{key.leg}"
 
 
-def read_request(folder: Path) -> Agent2Request:
+def read_request(folder: Path) -> SelectionRequest:
     given = json.loads((folder / "input.json").read_text(encoding="utf-8"))
-    return Agent2Request(
+    return SelectionRequest(
         given["company_id"],
         date.fromisoformat(given["work_date"]),
         frozenset(given["excluded_driver_ids"]),
     )
 
 
-def run_graph(folder: Path) -> Agent2Handoff:
+def run_graph(folder: Path) -> SelectionHandoff:
     """폴더의 JsonStore로 그래프를 실행해 넘김 데이터를 돌려준다 (input.json 요청)."""
     store = JsonStore(folder)
-    graph = build_agent2_graph(store, store, store)
-    state = {"agent2_request": read_request(folder)}
-    return asyncio.run(graph.ainvoke(state))["agent2_handoff"]
+    graph = build_selection_graph(store, store, store)
+    state = {"selection_request": read_request(folder)}
+    return asyncio.run(graph.ainvoke(state))["selection_handoff"]
 
 
 @skipUnless(FIXTURES.is_dir(), "tests/fixtures/driver 폴더가 없어 건너뜀")
 class LocalScenarioGraphTest(TestCase):
-    def assert_matches_expected(self, folder: Path, handoff: Agent2Handoff):
+    def assert_matches_expected(self, folder: Path, handoff: SelectionHandoff):
         expected = json.loads((folder / "expected.json").read_text(encoding="utf-8"))
         self.assertNotIn("known_gap", expected)
 

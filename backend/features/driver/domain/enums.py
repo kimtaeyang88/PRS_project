@@ -7,6 +7,8 @@
 4. Shift(종일 / 오전 / 오후)
 5. AssignReason(배치 추천 이유)
 6. AssignmentStatus(배정 대기 / 완료 / 해제)
+7. Transport(기사의 이동 수단)
+8. Traffic(도로 상황)
 """
 
 from enum import StrEnum
@@ -47,3 +49,15 @@ class AssignmentStatus(StrEnum):
     PENDING = "PENDING"  # 배정 대기 : 관리자 승인 후 저장된 상태
     COMPLETED = "COMPLETED"  # 배정 완료 : 기사에게 전달까지 끝난 상태
     RELEASED = "RELEASED"  # 해제 : 다른 기사로 바뀌거나 취소된 상태
+
+
+# 기사가 무엇을 타고 이동하는가
+class Transport(StrEnum):
+    SHUTTLE = "SHUTTLE"  # 공항 셔틀
+    COMPANY_CAR = "COMPANY_CAR"  # 회사 차량
+
+
+# 길이 막히는가
+class Traffic(StrEnum):
+    NORMAL = "NORMAL"  # 평소
+    CONGESTED = "CONGESTED"  # 막힐 때

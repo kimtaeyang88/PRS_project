@@ -4,8 +4,9 @@ import json
 import re
 from dataclasses import asdict, replace
 
+from features.driver.domain.enums import Shift
+
 from ...domain.headcount.company_car import CompanyRun
-from ...domain.headcount.entities import Shift
 from ...domain.headcount.models import DriverWindow, TravelRules
 
 SHIFTS = {

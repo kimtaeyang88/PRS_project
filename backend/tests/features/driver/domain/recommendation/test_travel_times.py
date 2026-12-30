@@ -2,13 +2,9 @@ from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
 from features.driver.domain.driver import DriverAvailability
-from features.driver.domain.enums import Leg, Terminal
+from features.driver.domain.enums import Leg, Terminal, Traffic, Transport
 from features.driver.domain.job import DriverJob
-from features.driver.domain.recommendation.travel_times import (
-    FieldRules,
-    Traffic,
-    Transport,
-)
+from features.driver.domain.rules import FieldRules
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.selection import select_candidates
 

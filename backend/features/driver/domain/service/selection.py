@@ -1,5 +1,5 @@
 """
-<에이전트 2 : 가능 기사 선별 규칙>
+<가능 기사 선별 규칙>
 
 예약마다 갈 수 있는 기사를 선별
 새로 배정하는 건끼리의 겹침은 아직 알 수 없으므로 배치 추천 단계에서 검사
@@ -64,7 +64,7 @@ class WindowLike(Protocol):
     근무 구간 하나 (시작 이상 종료 미만)
 
     - 시각은 시간대가 붙은(aware) datetime
-    - 공통 도메인이 agent별 구간 클래스를 가져오지 않도록 모양만 정의
+    - 공통 도메인이 가능 기사 선별의 구간 클래스를 가져오지 않도록 모양만 정의
     """
 
     @property
@@ -165,7 +165,7 @@ def select_candidates(
 
     # 3. 기사별 근무 구간 꺼내기
     # 공통 entity 병합 전 임시 방식: 공통 DriverAvailability에는 근무 구간이 없어 속성이 있을 때만 사용
-    # (agent 2 근무표의 work_windows, 빈 값이면 None으로 두어 shift 판정)
+    # (가능 기사 선별 근무표의 work_windows, 빈 값이면 None으로 두어 shift 판정)
     windows = {d.driver_id: getattr(d, "work_windows", None) or None for d in working}
 
     # 4. 예약마다 근무 시간과 일정 간격이 맞는 기사 선별

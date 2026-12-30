@@ -17,27 +17,22 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from typing import ClassVar
 from unittest import TestCase
 
-from features.driver.application.selection.handoff import Agent2Request
+from features.driver.application.selection.handoff import SelectionRequest
 from features.driver.application.selection.select_service import run_selection
-from features.driver.domain.selection.availability import (
-    merge_windows,
-    validate_work_date,
-)
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    Assignment,
-    AssignmentStatus,
-    BusyInterval,
+from features.driver.domain.assignment import Assignment
+from features.driver.domain.driver import (
     ConfirmedAssignment,
     Driver,
     DriverAvailability,
-    DriverJob,
-    JobKey,
-    Leg,
-    PlanningRules,
-    Shift,
-    Terminal,
+)
+from features.driver.domain.enums import AssignmentStatus, Leg, Shift, Terminal
+from features.driver.domain.job import BusyInterval, DriverJob, JobKey
+from features.driver.domain.rules import PlanningRules
+from features.driver.domain.selection.availability import (
+    Agent2Availability,
     WorkWindow,
+    merge_windows,
+    validate_work_date,
 )
 from features.driver.domain.service.selection import select_candidates
 
@@ -282,7 +277,7 @@ class OvernightConfirmedTest(TestCase):
         drivers = [DriverAvailability(d, True) for d in ("D1", "D2", "D3")]
         handoff = asyncio.run(
             run_selection(
-                Agent2Request("CO1", DAY),
+                SelectionRequest("CO1", DAY),
                 FakeDrivers(drivers),
                 FakeAssignmentsByDate(by_date),
                 FakeJobs([job]),

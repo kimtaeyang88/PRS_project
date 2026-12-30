@@ -2,10 +2,7 @@ from dataclasses import replace
 from itertools import pairwise
 from unittest import TestCase
 
-from features.driver.domain.headcount.entities import (
-    Leg,
-    Terminal,
-)
+from features.driver.domain.enums import Leg, Terminal
 from features.driver.domain.headcount.models import (
     CompanyTrip,
     RouteJob,

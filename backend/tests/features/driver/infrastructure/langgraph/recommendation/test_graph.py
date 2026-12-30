@@ -7,7 +7,7 @@ from features.driver.application.recommendation.ports import PlanAdjustError
 from features.driver.application.recommendation.results import RecommendationInput
 from features.driver.application.recommendation.service import RecommendationService
 from features.driver.domain.recommendation.ai_adjustment import AiStatus
-from features.driver.domain.recommendation.travel_times import FieldRules
+from features.driver.domain.rules import FieldRules
 from features.driver.infrastructure.langgraph.recommendation.checkpoint import (
     create_serializer,
 )

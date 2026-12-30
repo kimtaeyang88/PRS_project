@@ -1,16 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    DriverAvailability,
-    DriverJob,
-    Leg,
-    PlanningRules,
-    Shift,
-    Terminal,
-    WorkWindow,
-)
+from features.driver.domain.driver import DriverAvailability
+from features.driver.domain.enums import Leg, Shift, Terminal
+from features.driver.domain.job import DriverJob
+from features.driver.domain.rules import PlanningRules
+from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))
@@ -28,8 +23,8 @@ def window(start_hour: int, end_hour: int) -> WorkWindow:
     return WorkWindow(at(start_hour), at(end_hour))
 
 
-class Agent2WindowSelectionTest(TestCase):
-    """agent 2 근무표(Agent2Availability)의 work_windows가 선별에 쓰이는지 확인"""
+class WindowSelectionTest(TestCase):
+    """가능 기사 선별 근무표(Agent2Availability)의 work_windows가 선별에 쓰이는지 확인"""
 
     def ids(self, job, drivers):
         result = select_candidates([job], drivers, PlanningRules())
@@ -61,7 +56,7 @@ class Agent2WindowSelectionTest(TestCase):
         self.assertEqual(self.ids(intake("R1", at(9, 25)), drivers), ())
 
     def test_구간이_없는_근무표는_shift로_판정한다(self):
-        # 공통 근무표와 구간이 빈 agent 2 근무표는 기존 12:00 분할을 쓴다.
+        # 공통 근무표와 구간이 빈 Agent2Availability는 기존 12:00 분할을 쓴다.
         drivers = [
             DriverAvailability("COMMON", True, Shift.AFTERNOON),
             Agent2Availability("EMPTY", True, Shift.AFTERNOON),

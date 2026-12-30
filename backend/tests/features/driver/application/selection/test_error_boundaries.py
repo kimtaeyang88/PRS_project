@@ -22,32 +22,23 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from features.driver.application.selection.handoff import (
-    Agent2Handoff,
-    Agent2Request,
     IssueCode,
+    SelectionHandoff,
+    SelectionRequest,
 )
 from features.driver.application.selection.select_service import run_selection
-from features.driver.domain.selection.entities import (
-    Agent2Availability,
-    Assignment,
-    AssignmentStatus,
-    BusyInterval,
-    ConfirmedAssignment,
-    Driver,
-    DriverJob,
-    JobKey,
-    Leg,
-    Shift,
-    Terminal,
-    WorkWindow,
-)
+from features.driver.domain.assignment import Assignment
+from features.driver.domain.driver import ConfirmedAssignment, Driver
+from features.driver.domain.enums import AssignmentStatus, Leg, Shift, Terminal
+from features.driver.domain.job import BusyInterval, DriverJob, JobKey
+from features.driver.domain.selection.availability import Agent2Availability, WorkWindow
 from features.driver.infrastructure.json_store import JsonStore
 from features.driver.infrastructure.langgraph.selection.graph import (
-    AGENT2_NODE,
-    build_agent2_graph,
-    make_agent2_node,
+    SELECTION_NODE,
+    build_selection_graph,
+    make_selection_node,
 )
-from features.driver.infrastructure.langgraph.selection.state import Agent2GraphState
+from features.driver.infrastructure.langgraph.selection.state import SelectionGraphState
 from tests.features.driver.infrastructure.test_json_store import (
     ASSIGNMENTS,
     AVAILABILITY,
@@ -118,13 +109,13 @@ def select(request, stores):
 
 
 def invoke(request, stores):
-    graph = build_agent2_graph(stores, stores, stores)
-    return asyncio.run(graph.ainvoke({"agent2_request": request}))
+    graph = build_selection_graph(stores, stores, stores)
+    return asyncio.run(graph.ainvoke({"selection_request": request}))
 
 
 # 제외 기사 D2는 근무표에 없어 기사 명단을 조회하게 하는 요청
-ROSTER_REQUEST = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D2"}))
-REQUEST = Agent2Request("CO1", DAY)
+ROSTER_REQUEST = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D2"}))
+REQUEST = SelectionRequest("CO1", DAY)
 
 
 class ExceptionBoundaryTest(TestCase):
@@ -154,7 +145,7 @@ class ExceptionBoundaryTest(TestCase):
                 stores = Stores({name: error})
                 with self.subTest(call=name, error=type(error).__name__):
                     direct = select(request, stores)
-                    graphed = invoke(request, stores)["agent2_handoff"]
+                    graphed = invoke(request, stores)["selection_handoff"]
                     for handoff in (direct, graphed):
                         self.assertEqual(
                             [e.code for e in handoff.errors], [IssueCode.STORE_ERROR]
@@ -281,7 +272,7 @@ class PrivacyTest(TestCase):
         ]
         d1 = Agent2Availability("D1", True, work_windows=(WorkWindow(at(5), at(19)),))
         cases = {
-            IssueCode.INVALID_REQUEST: (Agent2Request(" CO1", DAY), Stores()),
+            IssueCode.INVALID_REQUEST: (SelectionRequest(" CO1", DAY), Stores()),
             IssueCode.STORE_ERROR: (
                 REQUEST,
                 Stores({"jobs": ValueError("driver_jobs.json 값 오류")}),
@@ -294,13 +285,13 @@ class PrivacyTest(TestCase):
             IssueCode.DUPLICATE_JOB: (REQUEST, Stores(jobs=twin)),
             IssueCode.DUPLICATE_AVAILABILITY: (REQUEST, Stores(availability=[d1, d1])),
             IssueCode.UNKNOWN_TARGET_JOB: (
-                Agent2Request(
+                SelectionRequest(
                     "CO1", DAY, target_job_keys=frozenset({JobKey("R9", Leg.RELEASE)})
                 ),
                 Stores(),
             ),
             IssueCode.UNKNOWN_EXCLUDED_DRIVER: (
-                Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D404"})),
+                SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D404"})),
                 Stores(),
             ),
         }
@@ -308,7 +299,7 @@ class PrivacyTest(TestCase):
             with self.subTest(str(label)):
                 for handoff in (
                     select(request, stores),
-                    invoke(request, stores)["agent2_handoff"],
+                    invoke(request, stores)["selection_handoff"],
                 ):
                     self.assertFalse(handoff.ok, label)
                     self.assert_no_secret(repr(handoff), str(label))
@@ -316,10 +307,10 @@ class PrivacyTest(TestCase):
                         self.assertEqual([e.code for e in handoff.errors], [label])
 
     def test_요청이_없을_때의_오류_데이터에도_센티널이_없다(self):
-        graph = build_agent2_graph(Stores(), Stores(), Stores())
-        for state in ({}, {"agent2_request": PHONE}):
+        graph = build_selection_graph(Stores(), Stores(), Stores())
+        for state in ({}, {"selection_request": PHONE}):
             with self.subTest(state=state):
-                handoff = asyncio.run(graph.ainvoke(state))["agent2_handoff"]
+                handoff = asyncio.run(graph.ainvoke(state))["selection_handoff"]
                 self.assertEqual(
                     [e.code for e in handoff.errors], [IssueCode.INVALID_REQUEST]
                 )
@@ -344,30 +335,30 @@ class CheckpointerTest(TestCase):
     """MemorySaver를 붙인 그래프가 요청과 넘김 데이터를 저장하고 같은 내용으로 복원하는지 확인"""
 
     def graph(self, stores):
-        graph = StateGraph(Agent2GraphState)
-        graph.add_node(AGENT2_NODE, make_agent2_node(stores, stores, stores))
-        graph.add_edge(START, AGENT2_NODE)
-        graph.add_edge(AGENT2_NODE, END)
+        graph = StateGraph(SelectionGraphState)
+        graph.add_node(SELECTION_NODE, make_selection_node(stores, stores, stores))
+        graph.add_edge(START, SELECTION_NODE)
+        graph.add_edge(SELECTION_NODE, END)
         return graph.compile(checkpointer=MemorySaver())
 
     def round_trip(self, request, stores):
         app = self.graph(stores)
         config = {"configurable": {"thread_id": "t1"}}
-        result = asyncio.run(app.ainvoke({"agent2_request": request}, config))
+        result = asyncio.run(app.ainvoke({"selection_request": request}, config))
         snapshot = asyncio.run(app.aget_state(config))
-        return result["agent2_handoff"], snapshot.values
+        return result["selection_handoff"], snapshot.values
 
     def test_정상_결과를_저장하고_같은_내용으로_복원한다(self):
-        request = Agent2Request(
+        request = SelectionRequest(
             "CO1", DAY, excluded_driver_ids=frozenset({"D1"}), target_job_keys=None
         )
         # D1 제외: 후보 없음, D2는 근무표에 없어도 명단에는 있음 → 오류 아님
         original, restored_state = self.round_trip(request, Stores())
-        restored = restored_state["agent2_handoff"]
+        restored = restored_state["selection_handoff"]
 
         self.assertTrue(original.ok)
-        self.assertIsInstance(restored, Agent2Handoff)
-        self.assertEqual(restored_state["agent2_request"], request)
+        self.assertIsInstance(restored, SelectionHandoff)
+        self.assertEqual(restored_state["selection_request"], request)
         self.assertEqual(normalize(restored), original)
         # frozenset, date, StrEnum, 시간대 있는 datetime이 형식 그대로 복원됨
         self.assertIsInstance(restored.excluded_driver_ids, frozenset)
@@ -381,7 +372,7 @@ class CheckpointerTest(TestCase):
 
     def test_후보가_있는_결과도_복원한다(self):
         original, state = self.round_trip(REQUEST, Stores())
-        restored = state["agent2_handoff"]
+        restored = state["selection_handoff"]
 
         self.assertEqual(original.candidates[0].driver_ids, ("D1",))
         self.assertEqual(normalize(restored), original)
@@ -389,9 +380,9 @@ class CheckpointerTest(TestCase):
         self.assertIs(restored.candidates[0].job_key.leg, Leg.INTAKE)
 
     def test_입력_오류_결과도_복원한다(self):
-        request = Agent2Request("CO1", DAY, excluded_driver_ids=frozenset({"D404"}))
+        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D404"}))
         original, state = self.round_trip(request, Stores())
-        restored = state["agent2_handoff"]
+        restored = state["selection_handoff"]
 
         self.assertFalse(original.ok)
         self.assertEqual(normalize(restored), original)
