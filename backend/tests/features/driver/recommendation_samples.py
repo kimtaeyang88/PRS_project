@@ -6,8 +6,8 @@ from features.driver.application.recommendation.results import RecommendationInp
 from features.driver.domain.driver import DriverAvailability
 from features.driver.domain.enums import Leg, Terminal
 from features.driver.domain.job import DriverJob, JobKey
-from features.driver.domain.selection.selection import JobCandidates
 from features.driver.domain.service.adjustment import DriverChoice
+from features.driver.domain.service.selection import JobCandidates
 
 KST = timezone(timedelta(hours=9))
 A = JobKey("A", Leg.INTAKE)

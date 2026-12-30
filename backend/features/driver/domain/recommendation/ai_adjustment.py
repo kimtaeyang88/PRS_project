@@ -22,9 +22,9 @@ from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import AssignReason
 from ..job import DriverJob
 from ..rules import PlanningRules
-from ..selection.selection import JobCandidates
 from ..service.adjustment import DriverChoice, change_drivers
 from ..service.assignment import AssignmentPlan
+from ..service.selection import JobCandidates
 from .chain_assignment import ChainedPlan, merge_chained, split_chained
 
 

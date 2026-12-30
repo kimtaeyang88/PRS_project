@@ -17,8 +17,8 @@ from ....domain.job import BusyInterval, DriverJob, JobKey
 from ....domain.recommendation.ai_adjustment import AiStatus
 from ....domain.recommendation.chain_assignment import ChainedPlan
 from ....domain.recommendation.chaining import Chain
-from ....domain.selection.selection import JobCandidates
 from ....domain.service.assignment import RecommendedAssignment
+from ....domain.service.selection import JobCandidates
 
 _ALLOWED = (
     AiStatus,

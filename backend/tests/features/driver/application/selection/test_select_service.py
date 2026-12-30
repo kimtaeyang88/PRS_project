@@ -42,7 +42,7 @@ from features.driver.domain.selection.entities import (
     Terminal,
     WorkWindow,
 )
-from features.driver.domain.selection.selection import JobCandidates, select_candidates
+from features.driver.domain.service.selection import JobCandidates, select_candidates
 from features.driver.infrastructure.json_store import JsonStore
 
 KST = timezone(timedelta(hours=9))

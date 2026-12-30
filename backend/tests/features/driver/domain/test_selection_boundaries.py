@@ -39,7 +39,7 @@ from features.driver.domain.selection.entities import (
     Terminal,
     WorkWindow,
 )
-from features.driver.domain.selection.selection import select_candidates
+from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))
 DAY = date(2027, 1, 5)

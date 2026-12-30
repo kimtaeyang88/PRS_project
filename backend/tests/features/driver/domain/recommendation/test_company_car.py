@@ -14,9 +14,9 @@ from features.driver.domain.recommendation.company_car import (
 )
 from features.driver.domain.recommendation.travel_times import FieldRules
 from features.driver.domain.rules import KST
-from features.driver.domain.selection.selection import select_candidates
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.schedule import possible_intervals
+from features.driver.domain.service.selection import select_candidates
 
 
 def at(hour, minute=0):

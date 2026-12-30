@@ -22,7 +22,7 @@ from datetime import date
 from enum import StrEnum
 
 from features.driver.domain.selection.entities import DriverAvailability, JobKey
-from features.driver.domain.selection.selection import JobCandidates
+from features.driver.domain.service.selection import JobCandidates
 
 
 class IssueCode(StrEnum):

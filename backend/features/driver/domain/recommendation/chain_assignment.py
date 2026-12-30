@@ -21,7 +21,6 @@ from ..driver import ConfirmedAssignment
 from ..enums import AssignReason, Leg
 from ..job import BusyInterval, DriverJob, JobKey
 from ..rules import PlanningRules
-from ..selection.selection import JobCandidates
 from ..service.assignment import (
     AssignmentPlan,
     Choice,
@@ -30,6 +29,7 @@ from ..service.assignment import (
     choose,
     gap_to_nearest,
 )
+from ..service.selection import JobCandidates
 from .chaining import Chain, chain_fits, find_chain
 
 

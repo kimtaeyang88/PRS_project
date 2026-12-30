@@ -29,7 +29,7 @@ from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import Shift
 from ..job import BusyInterval, DriverJob, JobKey
 from ..rules import KST, PlanningRules
-from ..service.schedule import possible_intervals
+from .schedule import possible_intervals
 
 
 @dataclass(frozen=True)

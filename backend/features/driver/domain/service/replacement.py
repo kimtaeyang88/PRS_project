@@ -15,9 +15,9 @@ from ..assignment import Assignment
 from ..driver import ConfirmedAssignment, DriverAvailability
 from ..job import DriverJob
 from ..rules import PlanningRules
-from ..selection.selection import available_intervals, select_candidates
 from .adjustment import InvalidPlan
 from .remaining import find_remaining_work
+from .selection import available_intervals, select_candidates
 
 
 # 대신 갈 수 있는 기사 찾기

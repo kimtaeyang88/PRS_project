@@ -20,9 +20,9 @@ from ..application.recommendation.ports import PlanAdjustError
 from ..domain.enums import Leg, Terminal
 from ..domain.job import JobKey
 from ..domain.rules import KST, PlanningRules
-from ..domain.selection.selection import JobCandidates
 from ..domain.service.adjustment import DriverChoice
 from ..domain.service.assignment import AssignmentPlan
+from ..domain.service.selection import JobCandidates
 
 _INSTRUCTION = """
 당신은 공항 주차 대행 업체의 기사 배치를 검토합니다.

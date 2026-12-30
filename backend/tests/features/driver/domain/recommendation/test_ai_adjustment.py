@@ -16,9 +16,9 @@ from features.driver.domain.recommendation.ai_adjustment import (
 from features.driver.domain.recommendation.chain_assignment import chain_unassigned
 from features.driver.domain.recommendation.travel_times import FieldRules
 from features.driver.domain.rules import KST
-from features.driver.domain.selection.selection import JobCandidates
 from features.driver.domain.service.adjustment import DriverChoice, InvalidPlan
 from features.driver.domain.service.assignment import recommend_assignments
+from features.driver.domain.service.selection import JobCandidates
 
 
 def at(hour, minute=0):

@@ -13,7 +13,7 @@ from ...domain.driver import ConfirmedAssignment, DriverAvailability
 from ...domain.job import DriverJob
 from ...domain.recommendation.ai_adjustment import AiStatus
 from ...domain.recommendation.chain_assignment import ChainedPlan
-from ...domain.selection.selection import JobCandidates
+from ...domain.service.selection import JobCandidates
 
 
 @dataclass(frozen=True)

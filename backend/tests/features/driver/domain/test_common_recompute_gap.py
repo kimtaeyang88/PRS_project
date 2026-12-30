@@ -19,7 +19,6 @@ from features.driver.domain.driver import ConfirmedAssignment, DriverAvailabilit
 from features.driver.domain.enums import AssignReason, Handover, Leg, Shift, Terminal
 from features.driver.domain.job import DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
-from features.driver.domain.selection.selection import select_candidates
 from features.driver.domain.service.adjustment import (
     DriverChoice,
     InvalidPlan,
@@ -36,6 +35,7 @@ from features.driver.domain.service.replacement import (
     replace_driver,
 )
 from features.driver.domain.service.schedule import possible_intervals
+from features.driver.domain.service.selection import select_candidates
 from tests.features.driver.application.selection.test_handoff_contract import (
     load_handoff_inputs,
 )

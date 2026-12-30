@@ -5,8 +5,8 @@ from features.driver.domain.driver import ConfirmedAssignment, DriverAvailabilit
 from features.driver.domain.enums import AssignReason, Handover, Leg, Shift, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
-from features.driver.domain.selection.selection import select_candidates
 from features.driver.domain.service.assignment import recommend_assignments
+from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))
 

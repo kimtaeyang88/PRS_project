@@ -6,7 +6,7 @@ from features.driver.domain.driver import ConfirmedAssignment, DriverAvailabilit
 from features.driver.domain.enums import Handover, Leg, Shift, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
-from features.driver.domain.selection.selection import (
+from features.driver.domain.service.selection import (
     available_intervals,
     select_candidates,
 )

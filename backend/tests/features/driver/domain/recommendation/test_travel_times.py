@@ -9,8 +9,8 @@ from features.driver.domain.recommendation.travel_times import (
     Traffic,
     Transport,
 )
-from features.driver.domain.selection.selection import select_candidates
 from features.driver.domain.service.assignment import recommend_assignments
+from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))
 SHUTTLE, CAR = Transport.SHUTTLE, Transport.COMPANY_CAR

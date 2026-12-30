@@ -35,7 +35,7 @@ from features.driver.domain.ports import (
     DriverRepository,
 )
 from features.driver.domain.selection.entities import JobKey, PlanningRules
-from features.driver.domain.selection.selection import select_candidates
+from features.driver.domain.service.selection import select_candidates
 
 
 def _key_text(key: JobKey) -> str:

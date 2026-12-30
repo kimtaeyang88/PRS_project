@@ -42,7 +42,7 @@ from features.driver.domain.selection.entities import (
     Terminal,
     WorkWindow,
 )
-from features.driver.domain.selection.selection import JobCandidates
+from features.driver.domain.service.selection import JobCandidates
 from features.driver.infrastructure.langgraph.selection.graph import (
     AGENT2_NODE,
     build_agent2_graph,

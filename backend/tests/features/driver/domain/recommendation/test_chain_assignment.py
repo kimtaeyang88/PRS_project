@@ -8,8 +8,8 @@ from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.recommendation.chain_assignment import chain_unassigned
 from features.driver.domain.recommendation.travel_times import FieldRules
 from features.driver.domain.rules import KST
-from features.driver.domain.selection.selection import select_candidates
 from features.driver.domain.service.assignment import recommend_assignments
+from features.driver.domain.service.selection import select_candidates
 
 T1, T2 = Terminal.T1, Terminal.T2
 
