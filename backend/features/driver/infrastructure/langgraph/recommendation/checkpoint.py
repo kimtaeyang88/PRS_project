@@ -6,7 +6,11 @@
 
 1. create_serializer
     - checkpointer에 넣을 변환기 생성
+2. restore_tuples
+    - 읽은 값 안의 list를 tuple로 되돌림
 """
+
+from dataclasses import fields, is_dataclass, replace
 
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
@@ -73,3 +77,19 @@ _ALLOWED = (
 
 def create_serializer() -> JsonPlusSerializer:
     return JsonPlusSerializer(allowed_msgpack_modules=_ALLOWED)
+
+
+def restore_tuples[T](value: T) -> T:
+    """
+    저장소에서 읽은 값의 dataclass 안에 든 list를 tuple로 되돌림 (저장하면 tuple이 list로 돌아옴)
+
+    list와 tuple은 같은 값으로 비교되지 않고 list는 해시할 수 없어서, 읽은 값을 밖에 돌려주기 전에 씀
+    """
+    if is_dataclass(value) and not isinstance(value, type):
+        return replace(
+            value,
+            **{f.name: restore_tuples(getattr(value, f.name)) for f in fields(value)},
+        )
+    if isinstance(value, list | tuple):
+        return tuple(restore_tuples(v) for v in value)
+    return value

@@ -29,6 +29,9 @@ from features.driver.infrastructure.langgraph.nodes.recommendation import (
     parse_approved,
 )
 from features.driver.infrastructure.langgraph.nodes.review import parse_review
+from features.driver.infrastructure.langgraph.recommendation.checkpoint import (
+    restore_tuples,
+)
 
 # 실행 기록 등을 받는 콜백 (목록 그대로, 또는 run_id마다 목록을 만들어 주는 함수)
 Callbacks = (
@@ -104,14 +107,12 @@ class LangGraphDispatchEngine:
         interrupts = result.get("__interrupt__", ())
         handoff = result.get("selection_handoff")
         waiting = tuple(snapshot.next) if interrupts else ()
-        waiting_for = interrupts[0].value if interrupts else None
-        if isinstance(waiting_for, list):  # 저장소에서 읽으면 튜플이 목록이 됨
-            waiting_for = tuple(waiting_for)
+        waiting_for = restore_tuples(interrupts[0].value) if interrupts else None
         return DispatchProgress(
             run_id=run_id,
             stage=DispatchStage(waiting[0]) if waiting else DispatchStage.DONE,
             forecast=result.get("forecast"),
-            plan=result.get("plan"),
+            plan=restore_tuples(result.get("plan")),
             ai_status=result.get("ai_status"),
             waiting_for=waiting_for,
             warnings=tuple(result.get("warnings", ())),
