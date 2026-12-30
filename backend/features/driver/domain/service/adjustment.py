@@ -20,8 +20,8 @@ from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import AssignReason, Leg
 from ..job import DriverJob, JobKey
 from ..rules import PlanningRules
+from ..selection.selection import JobCandidates, available_intervals
 from .assignment import AssignmentPlan, build_plan, placement_order
-from .selection import JobCandidates, available_intervals
 
 
 @dataclass(frozen=True)

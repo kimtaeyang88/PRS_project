@@ -19,9 +19,9 @@ from pydantic import BaseModel, Field
 from ...domain.enums import Leg, Terminal
 from ...domain.job import JobKey
 from ...domain.rules import KST, PlanningRules
+from ...domain.selection.selection import JobCandidates
 from ...domain.service.adjustment import DriverChoice
 from ...domain.service.assignment import AssignmentPlan
-from ...domain.service.selection import JobCandidates
 from ..application.ports import PlanAdjustError
 
 _INSTRUCTION = """

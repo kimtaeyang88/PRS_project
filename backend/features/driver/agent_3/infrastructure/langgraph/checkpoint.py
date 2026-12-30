@@ -13,8 +13,8 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from ....domain.driver import ConfirmedAssignment, DriverAvailability
 from ....domain.enums import AssignReason, Handover, Leg, Shift, Terminal
 from ....domain.job import BusyInterval, DriverJob, JobKey
+from ....domain.selection.selection import JobCandidates
 from ....domain.service.assignment import RecommendedAssignment
-from ....domain.service.selection import JobCandidates
 from ...application.results import RecommendationInput
 from ...domain.ai_adjustment import AiStatus
 from ...domain.chain_assignment import ChainedPlan

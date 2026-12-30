@@ -5,8 +5,8 @@ from features.driver.agent_3.domain.travel_times import FieldRules, Traffic, Tra
 from features.driver.domain.driver import DriverAvailability
 from features.driver.domain.enums import Leg, Terminal
 from features.driver.domain.job import DriverJob
+from features.driver.domain.selection.selection import select_candidates
 from features.driver.domain.service.assignment import recommend_assignments
-from features.driver.domain.service.selection import select_candidates
 
 KST = timezone(timedelta(hours=9))
 SHUTTLE, CAR = Transport.SHUTTLE, Transport.COMPANY_CAR

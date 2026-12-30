@@ -18,9 +18,9 @@ from collections.abc import Collection, Sequence
 from typing import Protocol
 
 from ...domain.job import JobKey
+from ...domain.selection.selection import JobCandidates
 from ...domain.service.adjustment import DriverChoice
 from ...domain.service.assignment import AssignmentPlan
-from ...domain.service.selection import JobCandidates
 from .results import RecommendationInput, RecommendationProgress
 
 

@@ -11,9 +11,9 @@ from features.driver.domain.headcount.entities import (
     Shift,
 )
 from features.driver.domain.headcount.models import TravelRules
+from features.driver.domain.selection.selection import select_candidates
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.headcount import forecast_headcount
-from features.driver.domain.service.selection import select_candidates
 
 from .dummy_loader import appointment, demand, report
 

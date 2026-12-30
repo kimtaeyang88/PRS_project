@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from ...domain.driver import ConfirmedAssignment, DriverAvailability
 from ...domain.job import DriverJob
-from ...domain.service.selection import JobCandidates
+from ...domain.selection.selection import JobCandidates
 from ..domain.ai_adjustment import AiStatus
 from ..domain.chain_assignment import ChainedPlan
 

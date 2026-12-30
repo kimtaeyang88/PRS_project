@@ -27,8 +27,8 @@ from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import AssignReason
 from ..job import BusyInterval, DriverJob, JobKey
 from ..rules import PlanningRules
+from ..selection.selection import JobCandidates, available_intervals
 from .schedule import possible_intervals
-from .selection import JobCandidates, available_intervals
 
 
 @dataclass(frozen=True)

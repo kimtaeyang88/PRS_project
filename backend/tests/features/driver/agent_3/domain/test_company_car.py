@@ -14,9 +14,9 @@ from features.driver.domain.driver import ConfirmedAssignment, DriverAvailabilit
 from features.driver.domain.enums import AssignReason, Leg, Terminal
 from features.driver.domain.job import DriverJob
 from features.driver.domain.rules import KST
+from features.driver.domain.selection.selection import select_candidates
 from features.driver.domain.service.assignment import recommend_assignments
 from features.driver.domain.service.schedule import possible_intervals
-from features.driver.domain.service.selection import select_candidates
 
 
 def at(hour, minute=0):

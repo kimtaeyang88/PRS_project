@@ -16,8 +16,8 @@ from dataclasses import replace
 from ...domain.driver import ConfirmedAssignment, DriverAvailability
 from ...domain.enums import AssignReason
 from ...domain.job import DriverJob, JobKey
+from ...domain.selection.selection import select_candidates
 from ...domain.service.assignment import RecommendedAssignment, recommend_assignments
-from ...domain.service.selection import select_candidates
 from .chain_assignment import ChainedPlan, merge_chained
 from .travel_times import FieldRules, Transport
 
