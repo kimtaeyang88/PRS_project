@@ -61,7 +61,12 @@ class RecommendationService:
 
         # 2. 갈 기사가 없는 작업은 출고 + 입고로 묶기
         return chain_unassigned(
-            plan, data.jobs, data.candidates, self._rules, data.confirmed
+            plan,
+            data.jobs,
+            data.candidates,
+            data.drivers,
+            self._rules,
+            data.confirmed,
         )
 
     def needs_ai(self, plan: AssignmentPlan) -> bool:

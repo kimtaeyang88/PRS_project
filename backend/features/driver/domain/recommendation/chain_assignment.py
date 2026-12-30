@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import timedelta
 
-from ..driver import ConfirmedAssignment
+from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import AssignReason, Leg
 from ..job import BusyInterval, DriverJob, JobKey
 from ..rules import PlanningRules
@@ -37,6 +37,7 @@ def chain_unassigned(
     plan: AssignmentPlan,  # 현재 추천표
     jobs: Sequence[DriverJob],  # 배정할 작업
     candidates: Sequence[JobCandidates],  # 작업별 가능 기사
+    drivers: Sequence[DriverAvailability],  # 기사 출근 정보 (근무 구간 확인용)
     rules: PlanningRules,  # 기준값
     confirmed: Sequence[ConfirmedAssignment] = (),  # 이미 확정된 배정
 ) -> AssignmentPlan:
@@ -44,10 +45,12 @@ def chain_unassigned(
     갈 기사가 없는 작업을 이미 추천한 작업과 출고 + 입고로 묶어 기사 1명에게 배정
 
     - 두 작업에 모두 갈 수 있는 기사만 선택
+    - 묶은 일정 전체(차고지 출발 ~ 복귀)가 그 기사의 근무 구간 하나 안에 들어야 함
     - 여러 방법이 있으면 배정이 적은 기사 → 여유가 긴 기사 → 목록 순서로 선택
     - 묶을 수 없는 작업은 배정하지 않은 상태로 유지
     """
     driver_ids = {c.job_key: c.driver_ids for c in candidates}
+    by_id = {d.driver_id: d for d in drivers}
     jobs_by_key = {j.key: j for j in jobs}
     picked = {
         r.assignment.interval.job_key: (r.assignment, r.reason, r.comment)
@@ -75,7 +78,10 @@ def chain_unassigned(
                     for k, (a, _, _) in picked.items()
                     if a.driver_id == driver_id and k != other_key
                 ]
-                if chain_fits(chain, release.terminal, intake.terminal, others, rules):
+                windows = rules.job_windows(by_id[driver_id], release)
+                if chain_fits(
+                    chain, release.terminal, intake.terminal, others, rules, windows
+                ):
                     block = BusyInterval(key, chain.start, chain.end)
                     gap = gap_to_nearest(block, others)
                     choice = Choice(

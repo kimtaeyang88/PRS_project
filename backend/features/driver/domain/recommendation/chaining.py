@@ -6,7 +6,7 @@
 1. find_chain
     - 묶을 수 있는지 확인하고 시간 계산
 2. chain_fits
-    - 묶은 일정이 기사의 다른 일정과 맞는지 확인
+    - 묶은 일정이 기사의 근무 구간과 다른 일정에 맞는지 확인
 
 묶음 1건을 나타내는 Chain은 domain/service/assignment.py에 있음
 """
@@ -14,7 +14,7 @@
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from ..driver import ConfirmedAssignment
+from ..driver import ConfirmedAssignment, WorkWindow
 from ..enums import Leg, Terminal
 from ..job import DriverJob
 from ..rules import KST, PlanningRules
@@ -39,7 +39,7 @@ def find_chain(
     - 차를 넘긴 뒤 여유 시간을 두고 다음 장소로 이동
     - 다른 터미널이면 셔틀을 타고, 내린 뒤 걸어가는 시간도 더함
     - 대면 입고는 약속 시각까지 도착해야 하고, 비대면 입고는 약속 시각 이후면 가능
-    - 근무 시간과 다른 일정은 확인하지 않음
+    - 근무 시간과 다른 일정은 확인하지 않음 (chain_fits가 확인)
     """
 
     if release.leg is not Leg.RELEASE or intake.leg is not Leg.INTAKE:
@@ -88,10 +88,16 @@ def chain_fits(
     last: Terminal,  # 입고 터미널
     schedule: Sequence[ConfirmedAssignment],
     rules: PlanningRules,
+    windows: Sequence[WorkWindow],  # 기사 근무 구간 (PlanningRules.job_windows)
 ) -> bool:
     """
-    차고지를 나서기 전과 돌아온 뒤에 다른 일정과의 간격이 충분한지 확인
+    묶은 일정 전체가 기사 근무 구간 하나 안에 들고, 다른 일정과의 간격이 충분한지 확인
+
+    - 차고지 출발부터 복귀까지가 근무 구간 하나 안에 모두 들어야 함 (복귀는 구간 종료 이하)
+    - 차고지를 나서기 전과 돌아온 뒤에 다른 일정과의 간격이 충분해야 함
     """
+    if not any(w.start <= chain.start and chain.end <= w.end for w in windows):
+        return False
     return all(
         s.interval.end + rules.gap(s.terminal, first) <= chain.start
         or chain.end + rules.gap(last, s.terminal) <= s.interval.start

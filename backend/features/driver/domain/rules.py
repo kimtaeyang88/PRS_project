@@ -15,6 +15,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from .driver import DriverAvailability, WorkWindow
 from .enums import Leg, Shift, Terminal, Traffic, Transport
+from .job import DriverJob
 
 KST = timezone(timedelta(hours=9))  # 근무 시간을 판단하는 기준 시간대 (한국)
 
@@ -98,6 +99,16 @@ class PlanningRules:
                 datetime.combine(work_date, start, KST),
                 datetime.combine(work_date, end, KST),
             ),
+        )
+
+    def job_windows(
+        self, availability: DriverAvailability, job: DriverJob
+    ) -> tuple[WorkWindow, ...]:
+        """
+        작업의 근무일(약속 시각의 한국 날짜)에 기사가 일할 수 있는 근무 구간
+        """
+        return self.effective_windows(
+            availability, job.scheduled_at.astimezone(KST).date()
         )
 
     def travel(self, leg: Leg, terminal: Terminal) -> timedelta:
