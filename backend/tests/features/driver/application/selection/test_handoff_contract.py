@@ -278,3 +278,35 @@ class SelectionHandoffJobsConfirmedTest(TestCase):
                 self.assertEqual([e.code for e in handoff.errors], [code])
                 self.assertEqual(handoff.jobs, ())
                 self.assertEqual(handoff.confirmed, ())
+
+
+class SelectionHandoffAvailabilityTest(TestCase):
+    def run_with(self, request):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = write_tables(Path(tmp.name))
+        return store, asyncio.run(run_selection(request, store, store, store))
+
+    def test_성공하면_근무표의_기사_집합이_입력_근무표와_같다(self):
+        for request in (
+            SelectionRequest("CO1", DAY),
+            SelectionRequest("CO1", DAY, target_job_keys=frozenset({R2})),
+            SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D1"})),
+        ):
+            with self.subTest(request=request):
+                store, handoff = self.run_with(request)
+                self.assertTrue(handoff.ok)
+                saved = asyncio.run(store.list_availability("CO1", DAY))
+                self.assertEqual(
+                    {a.driver_id for a in handoff.availability},
+                    {a.driver_id for a in saved},
+                )
+                # 같은 기사가 두 번 나오지 않는다.
+                self.assertEqual(
+                    len(handoff.availability), len({a.driver_id for a in saved})
+                )
+
+    def test_오류_결과의_근무표는_비어_있다(self):
+        _, handoff = self.run_with(SelectionRequest(" CO1", DAY))
+        self.assertFalse(handoff.ok)
+        self.assertEqual(handoff.availability, ())
