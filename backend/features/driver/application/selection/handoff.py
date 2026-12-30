@@ -36,6 +36,8 @@ class IssueCode(StrEnum):
     )
     UNKNOWN_TARGET_JOB = "UNKNOWN_TARGET_JOB"  # 재선별 대상이 그날 작업에 없음
     UNKNOWN_EXCLUDED_DRIVER = "UNKNOWN_EXCLUDED_DRIVER"  # 제외 기사가 명단에도 없음
+    # 출근 가능한 기사의 근무 구간이 그 기사 근무 시간대(shift)의 기준 시간 범위 밖임
+    WINDOW_OUT_OF_SHIFT = "WINDOW_OUT_OF_SHIFT"
 
 
 @dataclass(frozen=True)

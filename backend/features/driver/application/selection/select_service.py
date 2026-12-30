@@ -11,7 +11,8 @@
     - _invalid : 요청 형식 오류(INVALID_REQUEST) 1건
     - _is_naive : 시각에 시간대가 없는지 확인
     - _roster_ids : 제외 기사 중 근무표에 없는 기사가 있을 때만 기사 명단 id를 조회
-    - _check_inputs : 조회한 입력을 포트 계약만 믿지 않고 다시 확인 (시간대, 작업·근무표 중복, 재선별 대상, 제외 기사)
+    - _check_inputs : 조회한 입력을 포트 계약만 믿지 않고 다시 확인 (시간대, 작업·근무표 중복, 재선별 대상, 제외 기사, 근무 구간 범위)
+    - _window_issues : 출근 가능한 기사의 근무 구간이 shift 기준 시간 범위 안인지 확인 (WINDOW_OUT_OF_SHIFT)
     - _failed : 오류만 채운 넘김 데이터
     - _key_text : 작업 키를 "R01:INTAKE" 형태 문자열로
 """
@@ -35,7 +36,7 @@ from features.driver.domain.ports import (
     DriverJobRepository,
     DriverRepository,
 )
-from features.driver.domain.rules import PlanningRules
+from features.driver.domain.rules import KST, PlanningRules
 from features.driver.domain.service.selection import select_candidates
 
 
@@ -123,14 +124,47 @@ async def _roster_ids(
     return frozenset(d.driver_id for d in roster)
 
 
+def _window_issues(
+    request: SelectionRequest, inputs: SelectionInputs, rules: PlanningRules
+) -> list[InputIssue]:
+    """
+    출근 가능한 기사의 근무 구간이 그 기사 shift의 기준 시간 범위(근무일 기준) 안에 드는지 확인
+
+    - 구간이 하나라도 범위 밖이면 그 기사의 WINDOW_OUT_OF_SHIFT 1건 (자정을 넘는 구간도 범위 밖)
+    - 근무 구간이 비어 있으면 기준 시간으로 채우므로 범위 안
+    - 저장소의 구간 검사(시간대, 시작 < 종료, 시작일 = 근무일)와 겹치지 않게 범위만 확인
+    """
+    issues = []
+    for row in inputs.availability:
+        if not row.available or not row.work_windows:
+            continue
+        start, end = rules.shift_hours(row.shift)
+        first = datetime.combine(request.work_date, start, KST)
+        last = datetime.combine(request.work_date, end, KST)
+        if any(w.start < first or w.end > last for w in row.work_windows):
+            issues.append(
+                InputIssue(
+                    IssueCode.WINDOW_OUT_OF_SHIFT,
+                    f"기사 {row.driver_id}의 근무 구간이 {row.shift} 기준 근무 시간"
+                    f"({start:%H:%M}~{end:%H:%M}) 밖입니다.",
+                    row.driver_id,
+                )
+            )
+    return issues
+
+
 def _check_inputs(
-    request: SelectionRequest, inputs: SelectionInputs, roster_ids: frozenset[str]
+    request: SelectionRequest,
+    inputs: SelectionInputs,
+    roster_ids: frozenset[str],
+    rules: PlanningRules,
 ) -> list[InputIssue]:
     """
     조회한 입력 확인 (저장소 구현과 무관하게 서비스에서 다시 검사)
 
     제외 기사는 기사 명단에도 그날 근무표에도 없는 id만 오류
     (명단에 있는데 그날 근무표 행이 없는 기사는 결근과 같아서 제외해도 오류가 아님)
+    근무 구간이 shift 기준 시간 범위 밖인 기사는 WINDOW_OUT_OF_SHIFT
     """
     issues = []
 
@@ -194,6 +228,7 @@ def _check_inputs(
                 driver_id,
             )
         )
+    issues.extend(_window_issues(request, inputs, rules))
     return issues
 
 
@@ -214,12 +249,14 @@ async def run_selection(
     - 확정 일정은 간격 판정에 쓰되, 선별하는 작업 자신의 활성 배정은 뺌 (지금 맡은 기사도 후보에 남기기 위해)
       전체 선별이든 재선별이든 같고, 선별하지 않는 다른 작업의 확정 일정은 그대로 씀
     - 제외 기사는 기사 명단에도 근무표에도 없는 id만 UNKNOWN_EXCLUDED_DRIVER
+    - 출근 가능한 기사의 근무 구간이 그 기사 shift의 기준 시간 범위 밖이면 WINDOW_OUT_OF_SHIFT (선별하지 않음)
     - rules를 주지 않으면 기본 기준값(PlanningRules())
     """
     request_errors = _check_request(request)
     if request_errors:
         return _failed(request, request_errors)
 
+    rules = rules or PlanningRules()
     try:
         inputs = await load_selection_inputs(
             drivers,
@@ -233,7 +270,7 @@ async def run_selection(
     except (ValueError, FileNotFoundError) as error:
         return _failed(request, [InputIssue(IssueCode.STORE_ERROR, str(error))])
 
-    input_errors = _check_inputs(request, inputs, roster_ids)
+    input_errors = _check_inputs(request, inputs, roster_ids, rules)
     if input_errors:
         return _failed(request, input_errors)
 
@@ -251,7 +288,7 @@ async def run_selection(
     result = select_candidates(
         day_jobs,
         inputs.availability,
-        rules or PlanningRules(),
+        rules,
         confirmed,
         inputs.excluded_driver_ids,
     )
