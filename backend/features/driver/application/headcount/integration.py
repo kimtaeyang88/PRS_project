@@ -7,8 +7,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from ..domain.company_car import schedule_company_runs
-from ..domain.entities import (
+from ...domain.headcount.company_car import schedule_company_runs
+from ...domain.headcount.entities import (
     KST,
     DriverAvailability,
     DriverJob,
@@ -16,8 +16,8 @@ from ..domain.entities import (
     Leg,
     Terminal,
 )
-from ..domain.headcount import Forecast, forecast_headcount
-from ..domain.models import (
+from ...domain.headcount.headcount import Forecast, forecast_headcount
+from ...domain.headcount.models import (
     CompanyTrip,
     DriverWindow,
     RouteJob,

@@ -1,7 +1,7 @@
 from unittest import TestCase
 
-from features.driver.agent_1.domain import entities
 from features.driver.domain import assignment, driver, enums, job, rules
+from features.driver.domain.headcount import entities
 
 ORIGINS = {
     "DriverJob": job,

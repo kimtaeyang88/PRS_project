@@ -4,9 +4,9 @@ import json
 import re
 from dataclasses import asdict, replace
 
-from ..domain.company_car import CompanyRun
-from ..domain.entities import Shift
-from ..domain.models import DriverWindow, TravelRules
+from ...domain.headcount.company_car import CompanyRun
+from ...domain.headcount.entities import Shift
+from ...domain.headcount.models import DriverWindow, TravelRules
 
 SHIFTS = {
     Shift.ALL_DAY: "FULL",

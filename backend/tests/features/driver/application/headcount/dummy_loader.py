@@ -4,17 +4,23 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-from features.driver.agent_1.application.comparison import analyse
-from features.driver.agent_1.application.integration import (
+from features.driver.application.headcount.comparison import analyse
+from features.driver.application.headcount.integration import (
     Scenario,
     forecast_day_ahead,
     parse_case,
     team_scenario,
 )
-from features.driver.agent_1.application.validation import loads
-from features.driver.agent_1.domain.entities import KST, DriverJob, Leg, Shift, Terminal
-from features.driver.agent_1.domain.models import TravelRules
-from features.driver.agent_1.domain.timetable import timetable
+from features.driver.application.headcount.validation import loads
+from features.driver.domain.headcount.entities import (
+    KST,
+    DriverJob,
+    Leg,
+    Shift,
+    Terminal,
+)
+from features.driver.domain.headcount.models import TravelRules
+from features.driver.domain.headcount.timetable import timetable
 
 DAY = date(2026, 12, 30)
 

@@ -3,10 +3,10 @@
 from dataclasses import replace
 from typing import Literal, TypedDict
 
-from ..domain.headcount import Forecast, forecast_headcount
-from ..domain.models import Timetable
-from ..domain.roster import check_roster
-from ..domain.timetable import timetable as default_timetable
+from ...domain.headcount.headcount import Forecast, forecast_headcount
+from ...domain.headcount.models import Timetable
+from ...domain.headcount.roster import check_roster
+from ...domain.headcount.timetable import timetable as default_timetable
 from .integration import Scenario
 
 

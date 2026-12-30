@@ -4,9 +4,9 @@ from datetime import date
 from pathlib import Path
 from unittest import TestCase
 
-from features.driver.agent_1.application.comparison import analyse
-from features.driver.agent_1.application.integration import team_scenario
-from features.driver.agent_1.domain.entities import (
+from features.driver.application.headcount.comparison import analyse
+from features.driver.application.headcount.integration import team_scenario
+from features.driver.domain.headcount.entities import (
     DriverAvailability,
     Handover,
     Leg,

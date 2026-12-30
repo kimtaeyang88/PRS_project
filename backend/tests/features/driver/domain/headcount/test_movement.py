@@ -2,19 +2,18 @@ from dataclasses import replace
 from itertools import pairwise
 from unittest import TestCase
 
-from features.driver.agent_1.domain.entities import (
+from features.driver.domain.headcount.entities import (
     Leg,
     Terminal,
 )
-from features.driver.agent_1.domain.models import (
+from features.driver.domain.headcount.models import (
     CompanyTrip,
     RouteJob,
     TravelRules,
 )
-from features.driver.agent_1.domain.movement import make_route, reposition
-from features.driver.agent_1.domain.timetable import timetable
-
-from .dummy_loader import appointment, demand
+from features.driver.domain.headcount.movement import make_route, reposition
+from features.driver.domain.headcount.timetable import timetable
+from tests.features.driver.application.headcount.dummy_loader import appointment, demand
 
 
 class MovementTest(TestCase):
