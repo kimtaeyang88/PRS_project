@@ -11,7 +11,7 @@ START → forecast_headcount → confirm_headcount(HITL) → select_drivers
 - 판단은 노드와 domain에 묻고 여기서는 답에 따라 다음 단계만 선택
 - AI를 쓰지 않거나 바꿀 배정이 없으면 ai_adjust를 건너뜀
 - 회사 차량 제안이 없으면 관리자에게 묻지 않고 끝
-- 기존 build_recommendation_graph / build_selection_graph는 그대로 둠
+- 노드 함수는 RecommendationNodes(recommendation/nodes.py)와 make_selection_node(selection/graph.py)를 재사용
 
 1. build_dispatch_graph
     - 노드를 연결해 실행할 수 있는 그래프 생성
