@@ -3,22 +3,22 @@
 
 출고를 마친 기사가 차고지에 돌아오지 않고 공항에서 바로 입고 차를 받는 경우 계산
 
-1. Chain
-    - 기사 1명이 이어서 하는 출고 1건 + 입고 1건
-2. find_chain
+1. find_chain
     - 묶을 수 있는지 확인하고 시간 계산
-3. chain_fits
+2. chain_fits
     - 묶은 일정이 기사의 다른 일정과 맞는지 확인
+
+묶음 1건을 나타내는 Chain은 domain/service/assignment.py에 있음
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from ..driver import ConfirmedAssignment
 from ..enums import Leg, Terminal
-from ..job import BusyInterval, DriverJob, JobKey
+from ..job import DriverJob
 from ..rules import KST, PlanningRules
+from ..service.assignment import Chain
 from ..service.schedule import possible_intervals
 from .shuttle_timetable import shuttle_arrival
 
@@ -27,30 +27,6 @@ MAX_AIRPORT_STAY = timedelta(minutes=60)
 
 # 가정 : 셔틀에서 내려 입고 차를 받는 곳까지 걸어가는 시간
 WALK_AFTER_SHUTTLE = timedelta(minutes=10)
-
-
-@dataclass(frozen=True)
-class Chain:
-    """
-    기사 1명이 이어서 하는 출고 1건 + 입고 1건
-    """
-
-    release_key: JobKey  # 먼저 하는 출고
-    intake_key: JobKey  # 이어서 하는 입고
-    start: datetime  # 차고지 출발
-    handed_over_at: datetime  # 출고 차를 넘긴 시각
-    picked_up_at: datetime  # 입고 차를 받는 시각
-    end: datetime  # 차고지 복귀
-
-    @property
-    def intervals(self) -> tuple[BusyInterval, BusyInterval]:
-        """
-        출고와 입고의 시간 (차를 넘긴 시각을 기준으로 나눔)
-        """
-        return (
-            BusyInterval(self.release_key, self.start, self.handed_over_at),
-            BusyInterval(self.intake_key, self.handed_over_at, self.end),
-        )
 
 
 # 출고와 입고 묶기

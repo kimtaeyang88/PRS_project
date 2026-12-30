@@ -3,18 +3,16 @@
 
 갈 기사가 없는 작업을 이미 추천한 작업과 묶어 기사 1명에게 배정
 
-1. ChainedPlan
-    - 묶음 정보가 있는 배정 추천표
-2. chain_unassigned
+1. chain_unassigned
     - 갈 기사가 없는 작업을 출고 + 입고로 묶어 배정
-3. split_chained / merge_chained
+2. split_chained / merge_chained
     - 묶은 배정을 나누고 다시 합치기
-4. 내부 헬퍼
+3. 내부 헬퍼
     - _rebuild : 기사별 일정을 정리해 추천표 만들기
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import timedelta
 
 from ..driver import ConfirmedAssignment
@@ -23,6 +21,7 @@ from ..job import BusyInterval, DriverJob, JobKey
 from ..rules import PlanningRules
 from ..service.assignment import (
     AssignmentPlan,
+    Chain,
     Choice,
     RecommendedAssignment,
     build_plan,
@@ -30,16 +29,7 @@ from ..service.assignment import (
     gap_to_nearest,
 )
 from ..service.selection import JobCandidates
-from .chaining import Chain, chain_fits, find_chain
-
-
-@dataclass(frozen=True)
-class ChainedPlan(AssignmentPlan):
-    """
-    묶음 정보가 있는 배정 추천표
-    """
-
-    chains: tuple[Chain, ...] = ()  # 기사 1명이 이어서 하는 출고 + 입고
+from .chaining import chain_fits, find_chain
 
 
 # 갈 기사가 없는 작업을 묶어서 배정
@@ -49,7 +39,7 @@ def chain_unassigned(
     candidates: Sequence[JobCandidates],  # 작업별 가능 기사
     rules: PlanningRules,  # 기준값
     confirmed: Sequence[ConfirmedAssignment] = (),  # 이미 확정된 배정
-) -> ChainedPlan:
+) -> AssignmentPlan:
     """
     갈 기사가 없는 작업을 이미 추천한 작업과 출고 + 입고로 묶어 기사 1명에게 배정
 
@@ -115,7 +105,7 @@ def chain_unassigned(
 
 # 묶은 배정 나누기
 def split_chained(
-    plan: ChainedPlan,
+    plan: AssignmentPlan,
 ) -> tuple[AssignmentPlan, tuple[RecommendedAssignment, ...]]:
     """
     기사를 바꿀 수 있는 배정과 묶어서 바꾸지 않을 배정으로 구분
@@ -134,7 +124,7 @@ def merge_chained(
     chained: Sequence[RecommendedAssignment],  # 묶은 배정
     chains: Sequence[Chain],  # 묶음 정보
     confirmed: Sequence[ConfirmedAssignment] = (),  # 이미 확정된 배정
-) -> ChainedPlan:
+) -> AssignmentPlan:
     """
     묶은 배정을 다시 넣고 여유 시간을 새로 계산
     """
@@ -150,7 +140,7 @@ def _rebuild(
     unassigned: Sequence[JobKey],
     confirmed: Sequence[ConfirmedAssignment],
     chains: Sequence[Chain],
-) -> ChainedPlan:
+) -> AssignmentPlan:
     """
     확정 배정과 추천 배정을 합친 일정으로 추천표 완성
 
@@ -177,4 +167,4 @@ def _rebuild(
             ]
             r = replace(r, gap=gap_to_nearest(r.assignment.interval, others))
         recommendations.append(r)
-    return ChainedPlan(tuple(recommendations), plan.unassigned_keys, tuple(chains))
+    return AssignmentPlan(tuple(recommendations), plan.unassigned_keys, tuple(chains))

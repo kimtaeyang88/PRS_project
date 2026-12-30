@@ -16,15 +16,19 @@ from dataclasses import replace
 from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import AssignReason
 from ..job import DriverJob, JobKey
-from ..service.assignment import RecommendedAssignment, recommend_assignments
+from ..service.assignment import (
+    AssignmentPlan,
+    RecommendedAssignment,
+    recommend_assignments,
+)
 from ..service.selection import select_candidates
-from .chain_assignment import ChainedPlan, merge_chained
+from .chain_assignment import merge_chained
 from .travel_times import FieldRules, Transport
 
 
 # 회사 차량으로 가능한 배정 찾기
 def suggest_company_car(
-    plan: ChainedPlan,  # 현재 추천표
+    plan: AssignmentPlan,  # 현재 추천표
     jobs: Sequence[DriverJob],  # 배정할 작업
     drivers: Sequence[DriverAvailability],  # 기사 출근 정보
     rules: FieldRules,  # 기준값
@@ -52,11 +56,11 @@ def suggest_company_car(
 
 # 승인한 배정 추가하기
 def apply_company_car(
-    plan: ChainedPlan,  # 현재 추천표
+    plan: AssignmentPlan,  # 현재 추천표
     suggestions: Sequence[ConfirmedAssignment],  # 회사 차량이 있으면 가능한 배정
     approved: Collection[JobKey],  # 관리자가 회사 차량을 승인한 작업
     confirmed: Sequence[ConfirmedAssignment] = (),  # 이미 확정된 배정
-) -> ChainedPlan:
+) -> AssignmentPlan:
     """
     승인한 작업만 추천표에 넣고 나머지는 배정하지 않은 상태로 유지
     """

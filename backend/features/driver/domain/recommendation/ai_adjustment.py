@@ -25,7 +25,7 @@ from ..rules import PlanningRules
 from ..service.adjustment import DriverChoice, change_drivers
 from ..service.assignment import AssignmentPlan
 from ..service.selection import JobCandidates
-from .chain_assignment import ChainedPlan, merge_chained, split_chained
+from .chain_assignment import merge_chained, split_chained
 
 
 # AI 조정이 어떻게 끝났는가
@@ -37,7 +37,7 @@ class AiStatus(StrEnum):
 
 
 # AI에게 맡길 배정이 있는지 확인
-def can_adjust(plan: ChainedPlan) -> bool:
+def can_adjust(plan: AssignmentPlan) -> bool:
     """
     묶은 배정을 빼고도 추천한 배정이 남아 있으면 가능
     """
@@ -55,7 +55,7 @@ def can_retry(attempts: int, rules: PlanningRules) -> bool:
 
 # AI에게 맡길 배정 고르기
 def adjustable_part(
-    plan: ChainedPlan,  # 현재 추천표
+    plan: AssignmentPlan,  # 현재 추천표
     candidates: Sequence[JobCandidates],  # 작업별 가능 기사
 ) -> tuple[AssignmentPlan, tuple[JobCandidates, ...]]:
     """
@@ -68,14 +68,14 @@ def adjustable_part(
 
 # AI가 바꾼 내용 반영하기
 def apply_ai_choices(
-    plan: ChainedPlan,  # 현재 추천표
+    plan: AssignmentPlan,  # 현재 추천표
     choices: Sequence[DriverChoice],  # AI가 바꾼 내용
     jobs: Sequence[DriverJob],  # 배정할 작업
     candidates: Sequence[JobCandidates],  # 작업별 가능 기사
     drivers: Sequence[DriverAvailability],  # 기사 출근 정보
     rules: PlanningRules,  # 기준값
     confirmed: Sequence[ConfirmedAssignment] = (),  # 이미 확정된 배정
-) -> ChainedPlan:
+) -> AssignmentPlan:
     """
     바꾼 결과를 규칙으로 확인 (하나라도 어긋나면 InvalidPlan 발생)
 
@@ -97,7 +97,7 @@ def apply_ai_choices(
 
 
 # AI가 추천표를 바꿨는지 구분
-def compare_plans(before: ChainedPlan, after: ChainedPlan) -> AiStatus:
+def compare_plans(before: AssignmentPlan, after: AssignmentPlan) -> AiStatus:
     """
     조정 전후 추천표가 같으면 KEPT, 다르면 ADJUSTED
     """

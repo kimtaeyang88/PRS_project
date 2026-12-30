@@ -15,17 +15,19 @@ from ....domain.driver import ConfirmedAssignment, DriverAvailability
 from ....domain.enums import AssignReason, Handover, Leg, Shift, Terminal
 from ....domain.job import BusyInterval, DriverJob, JobKey
 from ....domain.recommendation.ai_adjustment import AiStatus
-from ....domain.recommendation.chain_assignment import ChainedPlan
-from ....domain.recommendation.chaining import Chain
-from ....domain.service.assignment import RecommendedAssignment
+from ....domain.service.assignment import (
+    AssignmentPlan,
+    Chain,
+    RecommendedAssignment,
+)
 from ....domain.service.selection import JobCandidates
 
 _ALLOWED = (
     AiStatus,
+    AssignmentPlan,
     AssignReason,
     BusyInterval,
     Chain,
-    ChainedPlan,
     ConfirmedAssignment,
     DriverAvailability,
     DriverJob,

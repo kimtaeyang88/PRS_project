@@ -4,17 +4,17 @@ from unittest import TestCase
 from features.driver.domain.driver import ConfirmedAssignment, DriverAvailability
 from features.driver.domain.enums import AssignReason, Leg, Terminal
 from features.driver.domain.job import DriverJob
-from features.driver.domain.recommendation.chain_assignment import (
-    ChainedPlan,
-    chain_unassigned,
-)
+from features.driver.domain.recommendation.chain_assignment import chain_unassigned
 from features.driver.domain.recommendation.company_car import (
     apply_company_car,
     suggest_company_car,
 )
 from features.driver.domain.recommendation.travel_times import FieldRules
 from features.driver.domain.rules import KST
-from features.driver.domain.service.assignment import recommend_assignments
+from features.driver.domain.service.assignment import (
+    AssignmentPlan,
+    recommend_assignments,
+)
 from features.driver.domain.service.schedule import possible_intervals
 from features.driver.domain.service.selection import select_candidates
 
@@ -55,7 +55,7 @@ class CompanyCarTest(TestCase):
         candidates = select_candidates([intake], drivers, rules, confirmed).candidates
         self.assertEqual(candidates[0].driver_ids, ())
 
-        plan = ChainedPlan((), (intake.key,))
+        plan = AssignmentPlan((), (intake.key,))
         args = (plan, [intake], drivers, rules, confirmed)
         self.assertEqual([s.driver_id for s in suggest_company_car(*args)], ["D1"])
         self.assertEqual(suggest_company_car(*args, excluded_driver_ids=["D1"]), ())

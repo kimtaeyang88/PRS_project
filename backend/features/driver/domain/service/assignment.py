@@ -21,7 +21,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from ..driver import ConfirmedAssignment, DriverAvailability
 from ..enums import AssignReason
@@ -44,6 +44,30 @@ class RecommendedAssignment:
 
 
 @dataclass(frozen=True)
+class Chain:
+    """
+    기사 1명이 이어서 하는 출고 1건 + 입고 1건
+    """
+
+    release_key: JobKey  # 먼저 하는 출고
+    intake_key: JobKey  # 이어서 하는 입고
+    start: datetime  # 차고지 출발
+    handed_over_at: datetime  # 출고 차를 넘긴 시각
+    picked_up_at: datetime  # 입고 차를 받는 시각
+    end: datetime  # 차고지 복귀
+
+    @property
+    def intervals(self) -> tuple[BusyInterval, BusyInterval]:
+        """
+        출고와 입고의 시간 (차를 넘긴 시각을 기준으로 나눔)
+        """
+        return (
+            BusyInterval(self.release_key, self.start, self.handed_over_at),
+            BusyInterval(self.intake_key, self.handed_over_at, self.end),
+        )
+
+
+@dataclass(frozen=True)
 class AssignmentPlan:
     """
     전체 배정 추천표
@@ -51,6 +75,7 @@ class AssignmentPlan:
 
     recommendations: tuple[RecommendedAssignment, ...]  # 추천 결과 (출발 시각 순)
     unassigned_keys: tuple[JobKey, ...]  # 추천하지 못해 관리자가 정해야 하는 작업
+    chains: tuple[Chain, ...] = ()  # 기사 1명이 이어서 하는 출고 + 입고
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from ...domain.driver import ConfirmedAssignment, DriverAvailability
 from ...domain.job import DriverJob
 from ...domain.recommendation.ai_adjustment import AiStatus
-from ...domain.recommendation.chain_assignment import ChainedPlan
+from ...domain.service.assignment import AssignmentPlan
 from ...domain.service.selection import JobCandidates
 
 
@@ -35,7 +35,7 @@ class RecommendationProgress:
     추천 흐름의 현재 결과
     """
 
-    plan: ChainedPlan  # 배정 추천표
+    plan: AssignmentPlan  # 배정 추천표
     ai_status: AiStatus  # AI 조정 결과
     # 관리자의 답을 기다리는 회사 차량 제안 (없으면 흐름이 끝난 상태)
     waiting_for: tuple[ConfirmedAssignment, ...] = ()
