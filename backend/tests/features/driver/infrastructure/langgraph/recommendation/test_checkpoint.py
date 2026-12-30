@@ -2,6 +2,7 @@ from dataclasses import fields, is_dataclass
 from datetime import date, datetime, timedelta
 from unittest import TestCase
 
+from features.driver.application.recommendation.service import RecommendationService
 from features.driver.application.selection.handoff import (
     InputIssue,
     IssueCode,
@@ -21,7 +22,8 @@ from features.driver.domain.enums import (
     Terminal,
 )
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
-from features.driver.domain.rules import KST
+from features.driver.domain.recommendation.ai_adjustment import AiStatus
+from features.driver.domain.rules import KST, PlanningRules
 from features.driver.domain.service.assignment import (
     AssignmentPlan,
     Chain,
@@ -31,6 +33,7 @@ from features.driver.domain.service.selection import JobCandidates
 from features.driver.infrastructure.langgraph.recommendation.checkpoint import (
     create_serializer,
 )
+from tests.features.driver.recommendation_samples import chain_input
 
 DAY = date(2027, 1, 5)
 
@@ -129,3 +132,16 @@ class AssignmentPlanCheckpointTest(TestCase):
         self.assertEqual(as_tuples(restored), plan)
         self.assertIs(type(restored.chains[0]), Chain)
         self.assertIs(type(restored.recommendations[0]), RecommendedAssignment)
+
+
+class RecommendationStateCheckpointTest(TestCase):
+    def test_추천_입력과_배정표가_든_상태를_저장하고_복원할_수_있다(self):
+        data = chain_input()
+        plan = RecommendationService(PlanningRules()).recommend(data)
+        state = {"data": data, "plan": plan, "ai_status": AiStatus.OFF}
+        restored = round_trip(state)
+        # 저장하면 tuple이 list로 바뀌므로 안의 값만 비교
+        after = restored["plan"]
+        self.assertEqual(tuple(restored["data"].jobs), data.jobs)
+        self.assertEqual(tuple(after.recommendations), plan.recommendations)
+        self.assertEqual(tuple(after.chains), plan.chains)

@@ -3,7 +3,7 @@
 날짜 2027-01-05(KST), 가맹점 CO1. 저장소는 포트를 흉내 낸 가짜 또는 임시 폴더의 JsonStore를 쓴다.
 
 1. 예외 전파: 저장소의 ValueError / FileNotFoundError는 STORE_ERROR로, 그 밖의 예외(KeyError, RuntimeError 등)는
-   저장소 4곳(근무표, 기사 명단, 배정, 작업) 어디서 나도 run_selection과 그래프 밖으로 그대로 나감
+   저장소 4곳(근무표, 기사 명단, 배정, 작업) 어디서 나도 run_selection과 선별 노드 밖으로 그대로 나감
 2. 개인정보: 기사 이름·전화번호 센티널을 담은 데이터로 모든 오류 경로를 일으켜도
    예외 메시지와 repr(넘김 데이터)에 센티널이 없음 (식별자 열 값은 메시지에 나올 수 있어 센티널을 넣지 않음)
 3. 체크포인터: MemorySaver로 넘김 데이터를 저장·복원할 수 있음
@@ -38,8 +38,6 @@ from features.driver.domain.enums import AssignmentStatus, Leg, Shift, Terminal
 from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.infrastructure.json_store import JsonStore
 from features.driver.infrastructure.langgraph.selection.graph import (
-    SELECTION_NODE,
-    build_selection_graph,
     make_selection_node,
 )
 from features.driver.infrastructure.langgraph.selection.state import SelectionGraphState
@@ -54,6 +52,7 @@ KST = timezone(timedelta(hours=9))
 DAY = date(2027, 1, 5)
 NAME = "홍길동센티널"
 PHONE = "010-9999-8888"
+NODE = "select_drivers"  # 체크포인터 확인용 그래프 안에서 쓰는 노드 이름
 
 
 def at(hour: int, minute: int = 0) -> datetime:
@@ -113,8 +112,9 @@ def select(request, stores):
 
 
 def invoke(request, stores):
-    graph = build_selection_graph(stores, stores, stores)
-    return asyncio.run(graph.ainvoke({"selection_request": request}))
+    """선별 노드를 상태로 실행해 상태 갱신(selection_handoff 하나)을 돌려준다."""
+    node = make_selection_node(stores, stores, stores)
+    return asyncio.run(node({"selection_request": request}))
 
 
 # 제외 기사 D2는 근무표에 없어 기사 명단을 조회하게 하는 요청
@@ -131,7 +131,7 @@ class ExceptionBoundaryTest(TestCase):
         ("jobs", REQUEST),
     )
 
-    def test_KeyError_RuntimeError는_어느_저장소에서_나도_그래프_밖으로_나간다(self):
+    def test_KeyError_RuntimeError는_어느_저장소에서_나도_노드_밖으로_나간다(self):
         for name, request in self.CALLS:
             for error in (KeyError("D1"), RuntimeError("연결 끊김")):
                 stores = Stores({name: error})
@@ -141,7 +141,7 @@ class ExceptionBoundaryTest(TestCase):
                     with self.assertRaises(type(error)):
                         invoke(request, stores)
 
-    def test_ValueError_FileNotFoundError는_STORE_ERROR로_돌려주고_그래프도_끝까지_간다(
+    def test_ValueError_FileNotFoundError는_STORE_ERROR로_돌려주고_노드도_끝까지_간다(
         self,
     ):
         for name, request in self.CALLS:
@@ -311,10 +311,10 @@ class PrivacyTest(TestCase):
                         self.assertEqual([e.code for e in handoff.errors], [label])
 
     def test_요청이_없을_때의_오류_데이터에도_센티널이_없다(self):
-        graph = build_selection_graph(Stores(), Stores(), Stores())
+        node = make_selection_node(Stores(), Stores(), Stores())
         for state in ({}, {"selection_request": PHONE}):
             with self.subTest(state=state):
-                handoff = asyncio.run(graph.ainvoke(state))["selection_handoff"]
+                handoff = asyncio.run(node(state))["selection_handoff"]
                 self.assertEqual(
                     [e.code for e in handoff.errors], [IssueCode.INVALID_REQUEST]
                 )
@@ -340,9 +340,9 @@ class CheckpointerTest(TestCase):
 
     def graph(self, stores):
         graph = StateGraph(SelectionGraphState)
-        graph.add_node(SELECTION_NODE, make_selection_node(stores, stores, stores))
-        graph.add_edge(START, SELECTION_NODE)
-        graph.add_edge(SELECTION_NODE, END)
+        graph.add_node(NODE, make_selection_node(stores, stores, stores))
+        graph.add_edge(START, NODE)
+        graph.add_edge(NODE, END)
         return graph.compile(checkpointer=MemorySaver())
 
     def round_trip(self, request, stores):

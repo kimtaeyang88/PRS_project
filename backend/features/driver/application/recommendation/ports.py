@@ -10,18 +10,14 @@
     - AI에게 배치 조정 요청
 3. NotWaitingError
     - 관리자의 답을 기다리지 않는데 답이 온 오류
-4. RecommendationEngine
-    - 추천 흐름을 시작하고, 관리자가 답하면 이어서 실행
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from typing import Protocol
 
-from ...domain.job import JobKey
 from ...domain.service.adjustment import DriverChoice
 from ...domain.service.assignment import AssignmentPlan
 from ...domain.service.selection import JobCandidates
-from .results import RecommendationInput, RecommendationProgress
 
 
 class PlanAdjustError(Exception):
@@ -51,25 +47,3 @@ class NotWaitingError(Exception):
     """
     관리자의 답을 기다리는 추천이 없는 오류
     """
-
-
-class RecommendationEngine(Protocol):
-    """
-    추천 흐름 실행 (run_id는 추천 1번을 구분하는 번호)
-    """
-
-    async def run(
-        self, run_id: str, data: RecommendationInput
-    ) -> RecommendationProgress:
-        """
-        추천을 시작하고, 끝나거나 관리자의 답이 필요할 때까지 실행
-        """
-        ...
-
-    async def resume(
-        self, run_id: str, approved: Collection[JobKey]
-    ) -> RecommendationProgress:
-        """
-        회사 차량을 승인한 작업을 받아 이어서 실행 (빈 목록이면 모두 거절)
-        """
-        ...

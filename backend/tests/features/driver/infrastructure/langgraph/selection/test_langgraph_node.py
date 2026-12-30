@@ -1,6 +1,7 @@
-"""가능 기사 선별 LangGraph 노드 확인: 그래프를 실제로 compile하고 ainvoke로 실행한다.
+"""가능 기사 선별 LangGraph 노드 확인: make_selection_node가 만든 노드를 상태로 직접 실행한다.
 
 저장소는 포트를 흉내 낸 가짜(in-memory)로 만든다. 날짜 2027-01-05(KST), 가맹점 CO1.
+노드를 잇는 그래프의 확인은 tests/features/driver/workflow/ (기사 배정 흐름)에서 한다.
 
 기본 규칙으로 손계산한 기준값 (같은 터미널 T1 간격 10분, 입고 T1은 약속 25분 전 출발·점유 50분,
 출고 T1은 20분 전 출발·점유 40분):
@@ -40,14 +41,13 @@ from features.driver.domain.job import BusyInterval, DriverJob, JobKey
 from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.selection import JobCandidates
 from features.driver.infrastructure.langgraph.selection.graph import (
-    SELECTION_NODE,
-    build_selection_graph,
     make_selection_node,
 )
 from features.driver.infrastructure.langgraph.selection.state import SelectionGraphState
 
 KST = timezone(timedelta(hours=9))
 DAY = date(2027, 1, 5)
+NODE = "select_drivers"  # 아래 확장 상태 그래프 안에서 쓰는 노드 이름
 
 
 def at(hour: int, minute: int = 0) -> datetime:
@@ -147,9 +147,10 @@ def stores(jobs=(J1, J2, J3), saved=SAVED, drivers_error=None):
     )
 
 
-def run_graph(state, graph_stores, rules=None):
-    graph = build_selection_graph(*graph_stores, rules)
-    return asyncio.run(graph.ainvoke(state))
+def run_node(state, graph_stores, rules=None):
+    """노드를 상태로 실행해 상태 갱신(selection_handoff 하나)을 돌려준다."""
+    node = make_selection_node(*graph_stores, rules)
+    return asyncio.run(node(state))
 
 
 def run_direct(request, graph_stores, rules=None):
@@ -162,7 +163,7 @@ def request_state(**kwargs):
 
 class GraphOkTest(TestCase):
     def test_정상이면_손계산_후보를_넘김_데이터로_돌려준다(self):
-        result = run_graph(request_state(), stores())
+        result = run_node(request_state(), stores())
 
         handoff = result["selection_handoff"]
         self.assertIsInstance(handoff, SelectionHandoff)
@@ -181,7 +182,7 @@ class GraphOkTest(TestCase):
 
     def test_같은_요청의_run_selection_결과와_같다(self):
         request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
-        graph_result = run_graph({"selection_request": request}, stores())
+        graph_result = run_node({"selection_request": request}, stores())
         direct = run_direct(request, stores())
 
         self.assertEqual(graph_result["selection_handoff"], direct)
@@ -195,36 +196,19 @@ class GraphOkTest(TestCase):
             ),
         )
 
-    def test_요청과_넘김_데이터가_결과_상태에_함께_남는다(self):
-        state = request_state()
-        result = run_graph(state, stores())
-
-        self.assertEqual(set(result), {"selection_request", "selection_handoff"})
-        self.assertEqual(result["selection_request"], state["selection_request"])
-
-    def test_기준값을_그래프에_넘기면_선별에_반영된다(self):
+    def test_기준값을_노드에_넘기면_선별에_반영된다(self):
         # 간격 61분: J1(입고 T1 복귀 10:20)의 D2는 10:20+61=11:21 > 11:20이라 불가, D1도 불가 → 가능한 기사 없음
-        result = run_graph(request_state(), stores(), PlanningRules(min_gap_minutes=61))
+        result = run_node(request_state(), stores(), PlanningRules(min_gap_minutes=61))
 
         handoff = result["selection_handoff"]
         self.assertEqual(handoff.candidates[0], JobCandidates(J1.key, ()))
         self.assertIn(J1.key, handoff.unassignable_keys)
 
-    def test_그래프는_선별_노드_하나로_이어진다(self):
-        graph = build_selection_graph(*stores())
-        drawn = graph.get_graph()
-
-        self.assertEqual(set(drawn.nodes), {START, SELECTION_NODE, END})
-        self.assertEqual(
-            {(e.source, e.target) for e in drawn.edges},
-            {(START, SELECTION_NODE), (SELECTION_NODE, END)},
-        )
-
 
 class GraphInputErrorTest(TestCase):
-    def test_입력_값_오류는_그래프를_끝까지_돌리고_errors에_코드가_담긴다(self):
+    def test_입력_값_오류는_예외_없이_errors에_코드가_담긴다(self):
         naive = DriverJob("R1", Leg.INTAKE, Terminal.T1, datetime(2027, 1, 5, 10))
-        result = run_graph(request_state(), stores(jobs=(naive, J2)))
+        result = run_node(request_state(), stores(jobs=(naive, J2)))
 
         handoff = result["selection_handoff"]
         self.assertFalse(handoff.ok)
@@ -238,7 +222,7 @@ class GraphInputErrorTest(TestCase):
     def test_요청_형식_오류는_저장소를_조회하지_않고_INVALID_REQUEST를_돌려준다(self):
         graph_stores = stores()
         state = {"selection_request": SelectionRequest(" ", DAY)}
-        result = run_graph(state, graph_stores)
+        result = run_node(state, graph_stores)
 
         handoff = result["selection_handoff"]
         self.assertEqual([e.code for e in handoff.errors], [IssueCode.INVALID_REQUEST])
@@ -246,16 +230,16 @@ class GraphInputErrorTest(TestCase):
         self.assertEqual(graph_stores[0].calls, [])
 
     def test_저장소_값_오류는_STORE_ERROR로_돌려준다(self):
-        result = run_graph(
+        result = run_node(
             request_state(), stores(drivers_error=ValueError("drivers.json 값 오류"))
         )
 
         handoff = result["selection_handoff"]
         self.assertEqual([e.code for e in handoff.errors], [IssueCode.STORE_ERROR])
 
-    def test_저장소의_그_밖의_예외는_run_selection처럼_그래프_밖으로_나간다(self):
+    def test_저장소의_그_밖의_예외는_run_selection처럼_노드_밖으로_나간다(self):
         with self.assertRaises(RuntimeError):
-            run_graph(request_state(), stores(drivers_error=RuntimeError("연결 끊김")))
+            run_node(request_state(), stores(drivers_error=RuntimeError("연결 끊김")))
         with self.assertRaises(RuntimeError):
             run_direct(
                 SelectionRequest("CO1", DAY),
@@ -265,7 +249,7 @@ class GraphInputErrorTest(TestCase):
 
 class GraphMissingRequestTest(TestCase):
     def assert_invalid_request(self, state, graph_stores):
-        result = run_graph(state, graph_stores)
+        result = run_node(state, graph_stores)
 
         handoff = result["selection_handoff"]
         self.assertFalse(handoff.ok)
@@ -292,7 +276,7 @@ class GraphMissingRequestTest(TestCase):
 
     def test_오류_메시지에_받은_값을_넣지_않는다(self):
         secret = "010-1234-5678"
-        result = run_graph({"selection_request": secret}, stores())
+        result = run_node({"selection_request": secret}, stores())
 
         self.assertNotIn(secret, result["selection_handoff"].errors[0].message)
 
@@ -300,7 +284,7 @@ class GraphMissingRequestTest(TestCase):
 class GraphReselectionTest(TestCase):
     def test_재선별_대상만_결과에_나온다(self):
         # 대상 J1·J2: 위 기준값의 J1 (D2), J2 (D1). J3은 나오지 않음
-        result = run_graph(
+        result = run_node(
             request_state(target_job_keys=frozenset({J2.key, J1.key})), stores()
         )
 
@@ -317,7 +301,7 @@ class GraphReselectionTest(TestCase):
         # 빼지 않으면 D2의 자기 배정과 겹쳐 후보가 없어짐
         saved = [*SAVED, assignment("A3", "D2", J1.key, at(9, 35), at(10, 25))]
         request = SelectionRequest("CO1", DAY, target_job_keys=frozenset({J1.key}))
-        result = run_graph({"selection_request": request}, stores(saved=saved))
+        result = run_node({"selection_request": request}, stores(saved=saved))
 
         self.assertEqual(
             result["selection_handoff"].candidates, (JobCandidates(J1.key, ("D2",)),)
@@ -328,9 +312,7 @@ class GraphReselectionTest(TestCase):
 
     def test_그날_작업에_없는_대상은_UNKNOWN_TARGET_JOB이다(self):
         missing = JobKey("R9", Leg.INTAKE)
-        result = run_graph(
-            request_state(target_job_keys=frozenset({missing})), stores()
-        )
+        result = run_node(request_state(target_job_keys=frozenset({missing})), stores())
 
         handoff = result["selection_handoff"]
         self.assertEqual(
@@ -349,9 +331,9 @@ class WideState(SelectionGraphState):
 class GraphKeepOtherKeysTest(TestCase):
     def wide_graph(self):
         graph = StateGraph(WideState)
-        graph.add_node(SELECTION_NODE, make_selection_node(*stores()))
-        graph.add_edge(START, SELECTION_NODE)
-        graph.add_edge(SELECTION_NODE, END)
+        graph.add_node(NODE, make_selection_node(*stores()))
+        graph.add_edge(START, NODE)
+        graph.add_edge(NODE, END)
         return graph.compile()
 
     def test_노드는_selection_handoff_키만_돌려준다(self):

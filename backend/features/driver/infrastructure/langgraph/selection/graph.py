@@ -1,25 +1,18 @@
 """
-<가능 기사 선별 LangGraph 노드와 그래프>
+<가능 기사 선별 LangGraph 노드>
 
-노드 하나(START → select_drivers → END)로 가능 기사 선별을 그래프에서 실행
-인원 예측 / 배치 추천과 잇는 것은 병합 때 정하며, 여기서는 가능 기사 선별 노드만 확인할 수 있게 둠
+가능 기사 선별을 그래프 노드(상태 → 상태 갱신)로 실행하는 함수를 만듦
+노드를 잇는 그래프는 기사 배정 흐름(infrastructure/langgraph/graph.py)이 만듦
 노드 이름과 상태 키는 팀 합의 전 임시
 
-1. SELECTION_NODE
-    - 그래프 안의 가능 기사 선별 노드 이름
-2. make_selection_node
+1. make_selection_node
     - 저장소와 기준값을 묶어 상태 → 상태 갱신인 비동기 노드를 만듦
-3. build_selection_graph
-    - 가능 기사 선별 노드 하나짜리 그래프를 compile해서 돌려줌
-4. 내부 헬퍼
+2. 내부 헬퍼
     - _missing_request : 요청이 없거나 타입이 다를 때 넘길 오류 데이터
 """
 
 from collections.abc import Awaitable, Callable
 from datetime import date
-
-from langgraph.graph import END, START, StateGraph
-from langgraph.graph.state import CompiledStateGraph
 
 from features.driver.application.selection.handoff import (
     InputIssue,
@@ -35,8 +28,6 @@ from features.driver.domain.ports import (
 )
 from features.driver.domain.rules import PlanningRules
 from features.driver.infrastructure.langgraph.selection.state import SelectionGraphState
-
-SELECTION_NODE = "select_drivers"  # 그래프 안의 가능 기사 선별 노드 이름
 
 
 def _missing_request() -> SelectionHandoff:
@@ -77,26 +68,3 @@ def make_selection_node(
         return {"selection_handoff": handoff}
 
     return selection_node
-
-
-def build_selection_graph(
-    drivers: DriverRepository,
-    assignments: AssignmentRepository,
-    jobs: DriverJobRepository,
-    rules: PlanningRules | None = None,
-) -> CompiledStateGraph[
-    SelectionGraphState, None, SelectionGraphState, SelectionGraphState
-]:
-    """
-    노드 하나짜리 그래프(START → select_drivers → END)를 compile해서 돌려줌
-
-    - 돌려주는 값은 compile된 그래프(CompiledStateGraph, 상태 SelectionGraphState)
-    사용: await graph.ainvoke({"selection_request": SelectionRequest(...)}) → 결과 상태의 "selection_handoff"
-    """
-    graph = StateGraph(SelectionGraphState)
-    graph.add_node(
-        SELECTION_NODE, make_selection_node(drivers, assignments, jobs, rules)
-    )
-    graph.add_edge(START, SELECTION_NODE)
-    graph.add_edge(SELECTION_NODE, END)
-    return graph.compile()

@@ -1,6 +1,6 @@
-"""가능 기사 선별 LangGraph 그래프를 로컬 더미 시나리오(tests/fixtures/driver)로 실행해 확인한다.
+"""가능 기사 선별 LangGraph 노드를 로컬 더미 시나리오(tests/fixtures/driver)로 실행해 확인한다.
 
-경로: JsonStore + input.json -> build_selection_graph().ainvoke -> selection_handoff
+경로: JsonStore + input.json -> make_selection_node()(state) -> selection_handoff
 후보·불가 작업·출근 인원을 expected.json의 손계산 기대값과 비교하고, run_selection 직접 호출 결과와도 같은지 본다.
 tests/fixtures/driver 폴더는 커밋하지 않는 로컬 더미라서 폴더가 없으면(CI) 건너뛴다.
 알려진 차이(known_gap)가 있는 시나리오는 쓰지 않는다.
@@ -21,7 +21,7 @@ from features.driver.application.selection.select_service import run_selection
 from features.driver.domain.job import JobKey
 from features.driver.infrastructure.json_store import JsonStore
 from features.driver.infrastructure.langgraph.selection.graph import (
-    build_selection_graph,
+    make_selection_node,
 )
 
 FIXTURES = Path(__file__).resolve().parents[5] / "fixtures" / "driver"
@@ -51,16 +51,16 @@ def read_request(folder: Path) -> SelectionRequest:
     )
 
 
-def run_graph(folder: Path) -> SelectionHandoff:
-    """폴더의 JsonStore로 그래프를 실행해 넘김 데이터를 돌려준다 (input.json 요청)."""
+def run_node(folder: Path) -> SelectionHandoff:
+    """폴더의 JsonStore로 선별 노드를 실행해 넘김 데이터를 돌려준다 (input.json 요청)."""
     store = JsonStore(folder)
-    graph = build_selection_graph(store, store, store)
+    node = make_selection_node(store, store, store)
     state = {"selection_request": read_request(folder)}
-    return asyncio.run(graph.ainvoke(state))["selection_handoff"]
+    return asyncio.run(node(state))["selection_handoff"]
 
 
 @skipUnless(FIXTURES.is_dir(), "tests/fixtures/driver 폴더가 없어 건너뜀")
-class LocalScenarioGraphTest(TestCase):
+class LocalScenarioNodeTest(TestCase):
     def assert_matches_expected(self, folder: Path, handoff: SelectionHandoff):
         expected = json.loads((folder / "expected.json").read_text(encoding="utf-8"))
         self.assertNotIn("known_gap", expected)
@@ -75,15 +75,15 @@ class LocalScenarioGraphTest(TestCase):
         )
         self.assertEqual(handoff.available_count, expected["available_count"])
 
-    def test_그래프_후보가_시나리오_기대값과_같다(self):
+    def test_노드_후보가_시나리오_기대값과_같다(self):
         for name in LOCAL_SCENARIOS:
             with self.subTest(name):
                 folder = FIXTURES / name
                 self.assertTrue(folder.is_dir(), f"{name} 폴더가 없습니다")
 
-                self.assert_matches_expected(folder, run_graph(folder))
+                self.assert_matches_expected(folder, run_node(folder))
 
-    def test_그래프_결과가_run_selection_직접_호출과_같다(self):
+    def test_노드_결과가_run_selection_직접_호출과_같다(self):
         for name in (
             *LOCAL_SCENARIOS,
             "E01b_unknown_excluded",
@@ -96,7 +96,7 @@ class LocalScenarioGraphTest(TestCase):
                     run_selection(read_request(folder), store, store, store)
                 )
 
-                self.assertEqual(run_graph(folder), direct)
+                self.assertEqual(run_node(folder), direct)
 
     def test_명단에_없는_제외_기사는_선별하지_않고_오류로_돌려준다(self):
         # E01b의 input.json은 기사 명단·근무표에 없는 제외 id D9만 줌
@@ -104,7 +104,7 @@ class LocalScenarioGraphTest(TestCase):
         folder = FIXTURES / "E01b_unknown_excluded"
         self.assertEqual(read_request(folder).excluded_driver_ids, frozenset({"D9"}))
 
-        rejected = run_graph(folder)
+        rejected = run_node(folder)
         self.assertEqual(
             [(e.code, e.ref) for e in rejected.errors],
             [(IssueCode.UNKNOWN_EXCLUDED_DRIVER, "D9")],
@@ -116,7 +116,7 @@ class LocalScenarioGraphTest(TestCase):
         # E13b의 기사 D1·D2는 종일(05~19시)인데 근무 구간이 00:00~06:00
         folder = FIXTURES / "E13b_cross_midnight_window"
 
-        rejected = run_graph(folder)
+        rejected = run_node(folder)
         self.assertEqual(
             [(e.code, e.ref) for e in rejected.errors],
             [
