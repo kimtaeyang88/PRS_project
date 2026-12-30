@@ -23,7 +23,7 @@ class IsCompanyCodeTest(TestCase):
             "ABC",
             "A1",
             "11",
-            "CO1",
+            "AA1",
             "",
             "A ",
             "AA\n",

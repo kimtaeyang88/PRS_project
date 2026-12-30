@@ -1,6 +1,6 @@
 """선별 경계값 확인 (손계산 기준값, 구간은 시작 이상, 복귀는 종료 이하).
 
-날짜 2027-01-05(KST), 가맹점 CO1. 입고 T1은 약속 30분 전에 출발하고 점유 50분,
+날짜 2027-01-05(KST), 가맹점 AA. 입고 T1은 약속 30분 전에 출발하고 점유 50분,
 같은 터미널 간격은 10분이다. 그래서 "출발 d"인 입고 작업은 약속 시각을 d + 30분으로 만들고 복귀는 d + 50분이다.
 근무 판정은 출발부터 복귀까지가 근무 구간 하나 안에 모두 들어야 한다.
 
@@ -279,7 +279,7 @@ class OvernightConfirmedTest(TestCase):
         drivers = [DriverAvailability(d, True) for d in ("D1", "D2", "D3")]
         handoff = asyncio.run(
             run_selection(
-                SelectionRequest("CO1", DAY),
+                SelectionRequest("AA", DAY),
                 FakeDrivers(drivers),
                 FakeAssignmentsByDate(by_date),
                 FakeJobs([job]),

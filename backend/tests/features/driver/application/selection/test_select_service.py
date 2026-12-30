@@ -1,6 +1,6 @@
 """run_selection(요청 검증 → 저장소 조회 → 입력 검증 → 선별 → 넘김 데이터) 확인.
 
-저장소는 포트를 흉내 낸 가짜(in-memory)로 만든다. 날짜 2027-01-05(KST), 가맹점 CO1.
+저장소는 포트를 흉내 낸 가짜(in-memory)로 만든다. 날짜 2027-01-05(KST), 가맹점 AA.
 
 기본 규칙으로 손계산한 기준값 (같은 터미널 T1 간격 10분, 입고 T1은 약속 25분 전 출발·점유 50분,
 출고 T1은 20분 전 출발·점유 40분):
@@ -159,7 +159,7 @@ def run(
     roster=None,
     roster_error=None,
 ):
-    request = request or SelectionRequest("CO1", DAY)
+    request = request or SelectionRequest("AA", DAY)
     stores = (
         FakeDrivers(availability, drivers_error, roster, roster_error),
         FakeAssignments(saved),
@@ -189,7 +189,7 @@ class RunSelectionOkTest(TestCase):
         )
         self.assertEqual(handoff.available_count, 3)
         self.assertEqual(handoff.unassignable_keys, ())
-        self.assertEqual((handoff.company_id, handoff.work_date), ("CO1", DAY))
+        self.assertEqual((handoff.company_id, handoff.work_date), ("AA", DAY))
 
     def test_같은_입력의_select_candidates_결과와_같다(self):
         handoff, _ = run()
@@ -222,13 +222,13 @@ class RunSelectionOkTest(TestCase):
     def test_가맹점과_날짜로_저장소_세_곳을_조회한다(self):
         _, (drivers, assignments, jobs) = run()
 
-        self.assertEqual(drivers.calls, [("CO1", DAY)])
-        self.assertEqual(jobs.calls, [("CO1", DAY)])
-        self.assertIn(("CO1", DAY), assignments.calls)
+        self.assertEqual(drivers.calls, [("AA", DAY)])
+        self.assertEqual(jobs.calls, [("AA", DAY)])
+        self.assertIn(("AA", DAY), assignments.calls)
 
     def test_제외_기사는_후보에서_빠지고_결과에_남는다(self):
         # D1 제외: J1 (D2) / J2 가능 기사 없음 / J3 (D2, D3)
-        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
+        request = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D1"}))
         handoff, _ = run(request)
 
         self.assertTrue(handoff.ok)
@@ -246,7 +246,7 @@ class RunSelectionOkTest(TestCase):
 
     def test_근무표에_있는_결근_기사도_제외할_수_있다(self):
         rows = [*AVAILABILITY, DriverAvailability("D4", False)]
-        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D4"}))
+        request = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D4"}))
         handoff, _ = run(request, availability=rows)
 
         self.assertTrue(handoff.ok)
@@ -256,7 +256,7 @@ class RunSelectionOkTest(TestCase):
         # D2: J1 가능(10:25+10=10:35 <= 11:20), J2 불가(11:20 일정이 J2 끝과 겹침), J3 가능(12:00+10 <= 13:35)
         # D3: 근무 13~19라 J3만 가능(출발 13:35)
         rows = [AVAILABILITY[1], AVAILABILITY[2]]
-        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
+        request = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D1"}))
         handoff, (drivers, _, _) = run(request, availability=rows)
 
         self.assertTrue(handoff.ok)
@@ -270,10 +270,10 @@ class RunSelectionOkTest(TestCase):
         )
         self.assertEqual(handoff.available_count, 2)
         self.assertEqual(handoff.excluded_driver_ids, frozenset({"D1"}))
-        self.assertEqual(drivers.roster_calls, ["CO1"])
+        self.assertEqual(drivers.roster_calls, ["AA"])
 
     def test_근무표가_비어_있어도_명단에_있는_제외_기사는_오류가_아니다(self):
-        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
+        request = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D1"}))
         handoff, _ = run(request, availability=[])
 
         self.assertTrue(handoff.ok)
@@ -285,7 +285,7 @@ class RunSelectionOkTest(TestCase):
     ):
         for excluded in (frozenset({"D1"}), frozenset()):
             with self.subTest(excluded=excluded):
-                request = SelectionRequest("CO1", DAY, excluded_driver_ids=excluded)
+                request = SelectionRequest("AA", DAY, excluded_driver_ids=excluded)
                 handoff, (drivers, _, _) = run(request)
 
                 self.assertTrue(handoff.ok)
@@ -309,7 +309,7 @@ class RunSelectionOkTest(TestCase):
 class ReselectionTest(TestCase):
     def test_재선별_대상_두_건만_결과에_나온다(self):
         request = SelectionRequest(
-            "CO1", DAY, target_job_keys=frozenset({J2.key, J1.key})
+            "AA", DAY, target_job_keys=frozenset({J2.key, J1.key})
         )
         handoff, _ = run(request)
 
@@ -322,7 +322,7 @@ class ReselectionTest(TestCase):
 
     def test_다른_작업의_확정_일정이_간격_판정에_반영된다(self):
         # 확정 일정이 없으면 J1은 D1도 가능 (09:35~10:25, 앞뒤 일정 없음)
-        request = SelectionRequest("CO1", DAY, target_job_keys=frozenset({J1.key}))
+        request = SelectionRequest("AA", DAY, target_job_keys=frozenset({J1.key}))
         with_saved, _ = run(request)
         without_saved, _ = run(request, saved=[])
 
@@ -331,13 +331,13 @@ class ReselectionTest(TestCase):
 
     def test_재선별_결과가_전체_선별의_같은_작업_결과와_같다(self):
         full, _ = run()
-        request = SelectionRequest("CO1", DAY, target_job_keys=frozenset({J1.key}))
+        request = SelectionRequest("AA", DAY, target_job_keys=frozenset({J1.key}))
         part, _ = run(request)
 
         self.assertEqual(part.candidates[0], full.candidates[0])
 
     def test_재선별에도_근무표는_전부_넘긴다(self):
-        request = SelectionRequest("CO1", DAY, target_job_keys=frozenset({J3.key}))
+        request = SelectionRequest("AA", DAY, target_job_keys=frozenset({J3.key}))
         handoff, _ = run(request)
 
         self.assertEqual(handoff.availability, tuple(AVAILABILITY))
@@ -353,7 +353,7 @@ class ReselectionTest(TestCase):
 
     def test_재선별하면_대상_작업을_지금_맡은_기사도_후보에_남는다(self):
         # 자기 배정을 빼면 D1은 확정 일정이 없어 J1 가능, D2는 10:25+10=10:35 <= 11:20이라 가능, D3는 근무 13시부터라 불가
-        request = SelectionRequest("CO1", DAY, target_job_keys=frozenset({J1.key}))
+        request = SelectionRequest("AA", DAY, target_job_keys=frozenset({J1.key}))
         handoff, _ = run(request, saved=self.own_saved())
 
         self.assertEqual(candidates_of(handoff), {J1.key: ("D1", "D2")})
@@ -402,8 +402,8 @@ class ReselectionTest(TestCase):
         # J2 재선별: D1 불가, D2 가능(확정 일정 없음), D3 근무 13시부터라 불가 → (D2)
         # J1 재선별: 자기 배정을 빼서 D1 가능, D2 가능 → (D1, D2)
         saved = [own("A3", "D1", J1.key, at(9, 35), at(10, 35))]
-        only_j2 = SelectionRequest("CO1", DAY, target_job_keys=frozenset({J2.key}))
-        only_j1 = SelectionRequest("CO1", DAY, target_job_keys=frozenset({J1.key}))
+        only_j2 = SelectionRequest("AA", DAY, target_job_keys=frozenset({J2.key}))
+        only_j1 = SelectionRequest("AA", DAY, target_job_keys=frozenset({J1.key}))
 
         self.assertEqual(candidates_of(run(only_j2, saved=saved)[0]), {J2.key: ("D2",)})
         self.assertEqual(
@@ -417,7 +417,7 @@ class ReselectionTest(TestCase):
             own("A3", "D1", J1.key, at(9, 35), at(10, 25)),
             confirmed("A1", "D1", at(9, 0), at(9, 30)),
         ]
-        request = SelectionRequest("CO1", DAY, target_job_keys=frozenset({J1.key}))
+        request = SelectionRequest("AA", DAY, target_job_keys=frozenset({J1.key}))
         handoff, _ = run(request, saved=saved)
 
         self.assertEqual(candidates_of(handoff), {J1.key: ("D2",)})
@@ -430,7 +430,7 @@ class ReselectionTest(TestCase):
             own("A4", "D1", J2.key, at(10, 40), at(11, 20)),
         ]
         request = SelectionRequest(
-            "CO1", DAY, target_job_keys=frozenset({J1.key, J2.key})
+            "AA", DAY, target_job_keys=frozenset({J1.key, J2.key})
         )
         handoff, _ = run(request, saved=saved)
 
@@ -454,7 +454,7 @@ class RejectionTest(TestCase):
             self.assertNotIn(PHONE, error.message)
 
     def test_가맹점_식별자가_빈_값이면_거부한다(self):
-        for company_id in ("", "  ", None, 7, " CO1", "CO1 ", "\tCO1\n"):
+        for company_id in ("", "  ", None, 7, " AA", "AA ", "\tAA\n"):
             with self.subTest(company_id=company_id):
                 handoff, stores = run(SelectionRequest(company_id, DAY))
                 self.assert_rejected(handoff, IssueCode.INVALID_REQUEST)
@@ -465,7 +465,7 @@ class RejectionTest(TestCase):
     def test_근무일이_날짜가_아니면_거부한다(self):
         for work_date in ("2027-01-05", None, at(9)):
             with self.subTest(work_date=work_date):
-                handoff, _ = run(SelectionRequest("CO1", work_date))
+                handoff, _ = run(SelectionRequest("AA", work_date))
                 self.assert_rejected(handoff, IssueCode.INVALID_REQUEST)
                 self.assertEqual(handoff.errors[0].ref, "work_date")
 
@@ -473,7 +473,7 @@ class RejectionTest(TestCase):
         for excluded in ("D1", frozenset({1}), frozenset({""}), ["D1"], None):
             with self.subTest(excluded=excluded):
                 handoff, _ = run(
-                    SelectionRequest("CO1", DAY, excluded_driver_ids=excluded)
+                    SelectionRequest("AA", DAY, excluded_driver_ids=excluded)
                 )
                 self.assert_rejected(handoff, IssueCode.INVALID_REQUEST)
                 self.assertEqual(handoff.errors[0].ref, "excluded_driver_ids")
@@ -482,7 +482,7 @@ class RejectionTest(TestCase):
         # 빈 집합은 "전부"로 오해하기 쉬워 거부 (전부는 None)
         for targets in (frozenset(), frozenset({"R1:INTAKE"}), [J1.key]):
             with self.subTest(targets=targets):
-                handoff, _ = run(SelectionRequest("CO1", DAY, target_job_keys=targets))
+                handoff, _ = run(SelectionRequest("AA", DAY, target_job_keys=targets))
                 self.assert_rejected(handoff, IssueCode.INVALID_REQUEST)
                 self.assertEqual(handoff.errors[0].ref, "target_job_keys")
 
@@ -563,7 +563,7 @@ class RejectionTest(TestCase):
     def test_재선별_대상이_그날_작업에_없으면_거부한다(self):
         missing = JobKey("R9", Leg.INTAKE)
         request = SelectionRequest(
-            "CO1", DAY, target_job_keys=frozenset({J1.key, missing})
+            "AA", DAY, target_job_keys=frozenset({J1.key, missing})
         )
         handoff, _ = run(request)
 
@@ -572,7 +572,7 @@ class RejectionTest(TestCase):
 
     def test_제외_기사가_근무표에_없으면_거부한다(self):
         request = SelectionRequest(
-            "CO1", DAY, excluded_driver_ids=frozenset({"D1", "D9"})
+            "AA", DAY, excluded_driver_ids=frozenset({"D1", "D9"})
         )
         handoff, _ = run(request)
 
@@ -586,7 +586,7 @@ class RejectionTest(TestCase):
         roster = [Driver("D1", NAME, PHONE), Driver("D2", NAME, PHONE)]
         rows = [AVAILABILITY[0], AVAILABILITY[2]]
         request = SelectionRequest(
-            "CO1", DAY, excluded_driver_ids=frozenset({"D2", "D4"})
+            "AA", DAY, excluded_driver_ids=frozenset({"D2", "D4"})
         )
         handoff, _ = run(request, availability=rows, roster=roster)
 
@@ -594,7 +594,7 @@ class RejectionTest(TestCase):
         self.assertEqual([e.ref for e in handoff.errors], ["D4"])
 
     def test_명단이_비어_있고_근무표에도_없으면_제외_기사는_거부한다(self):
-        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D1"}))
+        request = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D1"}))
         handoff, _ = run(request, availability=[], roster=[])
 
         self.assert_rejected(handoff, IssueCode.UNKNOWN_EXCLUDED_DRIVER)
@@ -602,21 +602,21 @@ class RejectionTest(TestCase):
 
     def test_기사_명단_조회가_ValueError를_내면_STORE_ERROR다(self):
         message = "drivers.json 2행 driver_id: 빈 값입니다"
-        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D9"}))
+        request = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D9"}))
         handoff, _ = run(request, roster_error=ValueError(message))
 
         self.assert_rejected(handoff, IssueCode.STORE_ERROR)
         self.assertEqual(handoff.errors[0].message, message)
 
     def test_기사_명단_조회가_FileNotFoundError를_내면_STORE_ERROR다(self):
-        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D9"}))
+        request = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D9"}))
         handoff, _ = run(request, roster_error=FileNotFoundError("drivers.json"))
 
         self.assert_rejected(handoff, IssueCode.STORE_ERROR)
         self.assertIn("drivers.json", handoff.errors[0].message)
 
     def test_기사_명단_조회의_그_밖의_예외는_그대로_나간다(self):
-        request = SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D9"}))
+        request = SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D9"}))
 
         with self.assertRaises(RuntimeError):
             run(request, roster_error=RuntimeError("연결 끊김"))
@@ -624,7 +624,7 @@ class RejectionTest(TestCase):
     def test_입력_오류가_여럿이면_모아서_알리고_선별하지_않는다(self):
         naive = DriverJob("R9", Leg.INTAKE, Terminal.T1, datetime(2027, 1, 5, 10, 0))
         request = SelectionRequest(
-            "CO1",
+            "AA",
             DAY,
             excluded_driver_ids=frozenset({"D9"}),
             target_job_keys=frozenset({JobKey("R8", Leg.INTAKE)}),
@@ -647,9 +647,9 @@ class RejectionTest(TestCase):
         # 위 거부 사례를 한 번 더 모아서 서비스 밖으로 예외가 나오는지만 본다
         cases = [
             SelectionRequest(None, None),
-            SelectionRequest("CO1", DAY, excluded_driver_ids=frozenset({"D9"})),
+            SelectionRequest("AA", DAY, excluded_driver_ids=frozenset({"D9"})),
             SelectionRequest(
-                "CO1", DAY, target_job_keys=frozenset({JobKey("R9", Leg.RELEASE)})
+                "AA", DAY, target_job_keys=frozenset({JobKey("R9", Leg.RELEASE)})
             ),
         ]
         for request in cases:
@@ -662,7 +662,7 @@ class RejectionTest(TestCase):
 class HandoffTypesTest(TestCase):
     def test_값을_바꿀_수_없다(self):
         handoff, _ = run()
-        request = SelectionRequest("CO1", DAY)
+        request = SelectionRequest("AA", DAY)
         issue = InputIssue(IssueCode.STORE_ERROR, "메시지")
 
         for value, field in (
@@ -677,7 +677,7 @@ class HandoffTypesTest(TestCase):
                 setattr(value, field, None)
 
     def test_요청_기본값은_제외_없음_작업_전부다(self):
-        request = SelectionRequest("CO1", DAY)
+        request = SelectionRequest("AA", DAY)
 
         self.assertEqual(request.excluded_driver_ids, frozenset())
         self.assertIsNone(request.target_job_keys)
@@ -685,7 +685,7 @@ class HandoffTypesTest(TestCase):
 
     def test_요청이_set을_받으면_frozenset으로_바꿔_해시할_수_있다(self):
         request = SelectionRequest(
-            "CO1",
+            "AA",
             DAY,
             excluded_driver_ids={"D1"},
             target_job_keys={J1.key, J2.key},
@@ -699,7 +699,7 @@ class HandoffTypesTest(TestCase):
         self.assertEqual(
             request,
             SelectionRequest(
-                "CO1",
+                "AA",
                 DAY,
                 excluded_driver_ids=frozenset({"D1"}),
                 target_job_keys=frozenset({J2.key, J1.key}),
@@ -709,7 +709,7 @@ class HandoffTypesTest(TestCase):
     def test_set으로_만든_요청도_선별한다(self):
         # D1 제외 + J1만 선별: 자기 배정 없음, D1 제외라 D2 가능, D3 근무 13시부터라 불가 → (D2)
         request = SelectionRequest(
-            "CO1", DAY, excluded_driver_ids={"D1"}, target_job_keys={J1.key}
+            "AA", DAY, excluded_driver_ids={"D1"}, target_job_keys={J1.key}
         )
         handoff, _ = run(request)
 
@@ -736,8 +736,8 @@ class HandoffTypesTest(TestCase):
     def test_ok는_오류가_없을_때만_참이다(self):
         issue = InputIssue(IssueCode.NAIVE_TIME, "메시지")
 
-        self.assertTrue(SelectionHandoff("CO1", DAY).ok)
-        self.assertFalse(SelectionHandoff("CO1", DAY, errors=(issue,)).ok)
+        self.assertTrue(SelectionHandoff("AA", DAY).ok)
+        self.assertFalse(SelectionHandoff("AA", DAY, errors=(issue,)).ok)
 
 
 @skipUnless(FIXTURES.is_dir(), "tests/fixtures/driver 폴더가 없어 건너뜀")

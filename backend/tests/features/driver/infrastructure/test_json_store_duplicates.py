@@ -7,12 +7,12 @@ from features.driver.infrastructure.json_store import JsonStore
 
 PHONE = "010-1234-5678"
 DRIVERS = [
-    {"id": "D1", "company_id": "CO1", "name": "기사1", "phone": PHONE},
-    {"id": "D1", "company_id": "CO2", "name": "기사1", "phone": PHONE},
+    {"id": "D1", "company_id": "AA", "name": "기사1", "phone": PHONE},
+    {"id": "D1", "company_id": "AB", "name": "기사1", "phone": PHONE},
 ]
 
 
-def availability(driver_id="D1", company_id="CO1", work_date="2027-01-05", **extra):
+def availability(driver_id="D1", company_id="AA", work_date="2027-01-05", **extra):
     day = work_date
     return {
         "driver_id": driver_id,
@@ -29,7 +29,7 @@ def availability(driver_id="D1", company_id="CO1", work_date="2027-01-05", **ext
 def job(
     reservation_id="R1",
     leg="INTAKE",
-    company_id="CO1",
+    company_id="AA",
     work_date="2027-01-05",
     **extra,
 ):
@@ -83,7 +83,7 @@ class DuplicateRowTest(TestCase):
             job("R1", "INTAKE"),
             job("R1", "RELEASE"),  # 같은 예약의 출고
             job("R1", "INTAKE", work_date="2027-01-06"),  # 다른 근무일
-            job("R1", "INTAKE", company_id="CO2"),  # 다른 가맹점
+            job("R1", "INTAKE", company_id="AB"),  # 다른 가맹점
         ]
         store = self.store([availability()], rows)
         self.assertIsNotNone(store)
@@ -104,7 +104,7 @@ class DuplicateRowTest(TestCase):
         rows = [
             availability(),
             availability(work_date="2027-01-06"),  # 같은 기사의 다른 근무일
-            availability(company_id="CO2"),  # 다른 가맹점의 같은 번호 기사
+            availability(company_id="AB"),  # 다른 가맹점의 같은 번호 기사
         ]
         self.assertIsNotNone(self.store(rows, [job()]))
 

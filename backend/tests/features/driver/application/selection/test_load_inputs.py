@@ -94,7 +94,7 @@ JOB = DriverJob("R1", Leg.INTAKE, Terminal.T1, at(10))
 
 def load(drivers, assignments, jobs, excluded=()):
     return asyncio.run(
-        load_selection_inputs(drivers, assignments, jobs, "CO1", DAY, excluded)
+        load_selection_inputs(drivers, assignments, jobs, "AA", DAY, excluded)
     )
 
 
@@ -119,13 +119,13 @@ class LoadSelectionInputsTest(TestCase):
     def test_가맹점과_날짜를_저장소_세_곳에_넘긴다(self):
         assignments = FakeAssignments([])
         load(self.drivers, assignments, self.jobs)
-        expected = [("CO1", DAY)]
+        expected = [("AA", DAY)]
         self.assertEqual(self.drivers.calls, expected)
         self.assertEqual(self.jobs.calls, expected)
         # 배정은 자정을 넘는 일정 때문에 전날·당일·다음날을 읽는다
         self.assertEqual(
             assignments.calls,
-            [("CO1", PREV_DAY), ("CO1", DAY), ("CO1", NEXT_DAY)],
+            [("AA", PREV_DAY), ("AA", DAY), ("AA", NEXT_DAY)],
         )
 
     def test_해제된_배정은_확정_일정에서_뺀다(self):
@@ -256,7 +256,7 @@ class LoadSelectionInputsTest(TestCase):
     def test_제외_기사_기본값은_비어_있다(self):
         inputs = asyncio.run(
             load_selection_inputs(
-                self.drivers, FakeAssignments([]), self.jobs, "CO1", DAY
+                self.drivers, FakeAssignments([]), self.jobs, "AA", DAY
             )
         )
         self.assertEqual(inputs.excluded_driver_ids, frozenset())

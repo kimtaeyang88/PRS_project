@@ -22,13 +22,11 @@ def write_folder(folder: Path) -> None:
     """D1 한 명, 09:00 입고 A 한 건짜리 JSON 폴더"""
     window = {"start": f"{D}T05:00:00+09:00", "end": f"{D}T19:00:00+09:00"}
     tables = {
-        "drivers.json": [
-            {"id": "D1", "company_id": "CO1", "name": "이름", "phone": ""}
-        ],
+        "drivers.json": [{"id": "D1", "company_id": "AA", "name": "이름", "phone": ""}],
         "driver_availability.json": [
             {
                 "driver_id": "D1",
-                "company_id": "CO1",
+                "company_id": "AA",
                 "work_date": D,
                 "available": True,
                 "shift": "ALL_DAY",
@@ -38,7 +36,7 @@ def write_folder(folder: Path) -> None:
         "driver_jobs.json": [
             {
                 "reservation_id": "A",
-                "company_id": "CO1",
+                "company_id": "AA",
                 "work_date": D,
                 "leg": "INTAKE",
                 "terminal": "T1",
@@ -69,7 +67,7 @@ class DriverWiringTest(TestCase):
             engine = create_dispatch_engine(data_dir=Path(tmp))
             request = DispatchRequest(
                 "run-1",
-                "CO1",
+                "AA",
                 date(2026, 12, 30),
                 DispatchTrigger.SAME_DAY,
             )
