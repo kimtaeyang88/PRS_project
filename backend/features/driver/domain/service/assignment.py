@@ -1,7 +1,7 @@
 """
-<에이전트 3 : 배치 추천 규칙>
+<배치 추천 규칙>
 
-- 에이전트 2가 추린 가능 기사 후보 중 예약마다 실제로 보낼 기사 1명과 시간 구간을 추천
+- 가능 기사 선별이 추린 가능 기사 후보 중 예약마다 실제로 보낼 기사 1명과 시간 구간을 추천
 - 관리자가 승인하기 전까지는 추천일 뿐이며 확정이 아님
 
 1. RecommendedAssignment
@@ -13,7 +13,7 @@
 4. 배치 조정과 함께 쓰는 함수
     - placement_order : 고르기 어려운 작업부터 정렬
     - build_plan : 여유 시간을 계산해 추천표 완성
-5. 기사를 고를 때 쓰는 함수 (agent_3에서도 사용)
+5. 기사를 고를 때 쓰는 함수 (domain/recommendation에서도 사용)
     - Choice : 기사 1명을 골랐을 때의 조건
     - gap_to_nearest : 가장 가까운 일정까지의 여유 시간
     - choose : 가장 알맞은 기사와 이유 선택
@@ -185,7 +185,7 @@ def build_plan(
 # 배치 추천
 def recommend_assignments(
     jobs: Sequence[DriverJob],  # 배정할 예약
-    candidates: Sequence[JobCandidates],  # 에이전트 2가 고른 가능 기사
+    candidates: Sequence[JobCandidates],  # 가능 기사 선별이 고른 가능 기사
     drivers: Sequence[DriverAvailability],  # 기사 출근 정보
     rules: PlanningRules,  # 기준값
     confirmed: Sequence[ConfirmedAssignment] = (),  # 이미 확정된 배정

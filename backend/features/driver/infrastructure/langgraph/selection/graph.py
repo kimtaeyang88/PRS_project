@@ -1,16 +1,16 @@
 """
-<agent 2 LangGraph 노드와 그래프>
+<가능 기사 선별 LangGraph 노드와 그래프>
 
-agent 2 노드 하나(START → agent2 → END)로 가능 기사 선별을 그래프에서 실행
-agent 1 / agent 3와 잇는 것은 병합 때 정하며, 여기서는 agent 2 노드만 확인할 수 있게 둠
+노드 하나(START → select_drivers → END)로 가능 기사 선별을 그래프에서 실행
+인원 예측 / 배치 추천과 잇는 것은 병합 때 정하며, 여기서는 가능 기사 선별 노드만 확인할 수 있게 둠
 노드 이름과 상태 키는 팀 합의 전 임시
 
 1. SELECTION_NODE
-    - 그래프 안의 agent 2 노드 이름
+    - 그래프 안의 가능 기사 선별 노드 이름
 2. make_selection_node
     - 저장소와 기준값을 묶어 상태 → 상태 갱신인 비동기 노드를 만듦
 3. build_selection_graph
-    - agent 2 노드 하나짜리 그래프를 compile해서 돌려줌
+    - 가능 기사 선별 노드 하나짜리 그래프를 compile해서 돌려줌
 4. 내부 헬퍼
     - _missing_request : 요청이 없거나 타입이 다를 때 넘길 오류 데이터
 """
@@ -61,7 +61,7 @@ def make_selection_node(
     rules: PlanningRules | None = None,
 ) -> Callable[[SelectionGraphState], Awaitable[SelectionGraphState]]:
     """
-    agent 2 노드를 만듦: 상태의 selection_request로 run_selection을 실행해 selection_handoff만 돌려줌
+    가능 기사 선별 노드를 만듦: 상태의 selection_request로 run_selection을 실행해 selection_handoff만 돌려줌
 
     - 돌려주는 값은 {"selection_handoff": ...} 하나뿐이라 다른 상태 키는 그대로 남음
     - 입력 오류는 run_selection과 같이 handoff.errors로 돌려줌 (그래프는 끝까지 감)
@@ -88,7 +88,7 @@ def build_selection_graph(
     SelectionGraphState, None, SelectionGraphState, SelectionGraphState
 ]:
     """
-    agent 2 노드 하나짜리 그래프(START → agent2 → END)를 compile해서 돌려줌
+    노드 하나짜리 그래프(START → select_drivers → END)를 compile해서 돌려줌
 
     - 돌려주는 값은 compile된 그래프(CompiledStateGraph, 상태 SelectionGraphState)
     사용: await graph.ainvoke({"selection_request": SelectionRequest(...)}) → 결과 상태의 "selection_handoff"

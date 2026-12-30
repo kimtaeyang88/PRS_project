@@ -24,7 +24,7 @@ def window(start_hour: int, end_hour: int) -> WorkWindow:
 
 
 class WindowSelectionTest(TestCase):
-    """agent 2 근무표(Agent2Availability)의 work_windows가 선별에 쓰이는지 확인"""
+    """가능 기사 선별 근무표(Agent2Availability)의 work_windows가 선별에 쓰이는지 확인"""
 
     def ids(self, job, drivers):
         result = select_candidates([job], drivers, PlanningRules())
@@ -56,7 +56,7 @@ class WindowSelectionTest(TestCase):
         self.assertEqual(self.ids(intake("R1", at(9, 25)), drivers), ())
 
     def test_구간이_없는_근무표는_shift로_판정한다(self):
-        # 공통 근무표와 구간이 빈 agent 2 근무표는 기존 12:00 분할을 쓴다.
+        # 공통 근무표와 구간이 빈 Agent2Availability는 기존 12:00 분할을 쓴다.
         drivers = [
             DriverAvailability("COMMON", True, Shift.AFTERNOON),
             Agent2Availability("EMPTY", True, Shift.AFTERNOON),

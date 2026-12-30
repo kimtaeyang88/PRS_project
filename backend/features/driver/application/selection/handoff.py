@@ -1,20 +1,20 @@
 """
-<agent 2 요청 / 입력 오류 / agent 3 넘김 데이터 정의>
+<가능 기사 선별 요청 / 입력 오류 / 배치 추천 넘김 데이터 정의>
 
-병합 때 agent 3에 제안할 넘김 형식, 공통 entity 합의 전 임시
-공통 파일(features/driver/domain/)은 고치지 않고 agent 2 안에서만 정의하며, 합의 결과에 맞춰 이 파일을 바꾼다
+병합 때 배치 추천에 제안할 넘김 형식, 공통 entity 합의 전 임시
+공통 파일(features/driver/domain/)은 고치지 않고 가능 기사 선별 안에서만 정의하며, 합의 결과에 맞춰 이 파일을 바꾼다
 
-요청에는 식별자(가맹점, 날짜, 제외 기사, 재선별 대상)만 담고 실제 입력은 agent 2가 저장소에서 다시 조회
+요청에는 식별자(가맹점, 날짜, 제외 기사, 재선별 대상)만 담고 실제 입력은 가능 기사 선별이 저장소에서 다시 조회
 입력 오류는 예외 대신 넘김 데이터의 errors로 돌려줌 (오류가 있으면 선별하지 않음)
 
 1. IssueCode
     - 입력 오류 종류
 2. SelectionRequest
-    - agent 2 실행 요청 (식별자만)
+    - 가능 기사 선별 실행 요청 (식별자만)
 3. InputIssue
     - 입력 오류 1건 (메시지에는 개인정보 없이 식별자만)
 4. SelectionHandoff
-    - agent 3에 넘길 선별 결과 (후보, 근무표, 오류)
+    - 배치 추천에 넘길 선별 결과 (후보, 근무표, 오류)
 """
 
 from dataclasses import dataclass
@@ -41,7 +41,7 @@ class IssueCode(StrEnum):
 @dataclass(frozen=True)
 class SelectionRequest:
     """
-    agent 2 실행 요청 (상태에는 식별자만 두고 입력은 저장소에서 다시 조회)
+    가능 기사 선별 실행 요청 (상태에는 식별자만 두고 입력은 저장소에서 다시 조회)
     """
 
     company_id: str  # 가맹점 식별자
@@ -72,15 +72,15 @@ class InputIssue:
 @dataclass(frozen=True)
 class SelectionHandoff:
     """
-    agent 3에 넘길 선별 결과
+    배치 추천에 넘길 선별 결과
 
     - errors가 비어 있을 때만 선별한 결과 (오류가 있으면 candidates 등은 빈 값)
     - availability는 조회 후 결근 처리까지 끝난 근무표 (근무 구간 포함)
     - jobs·confirmed는 선별에 쓴 작업과 확정 일정이라 받는 쪽이 같은 기준으로 이어서 판정할 수 있음
     - availability의 shift는 참고용: 근무 구간이 있는 기사의 가능 여부는 구간으로만 판정했으므로
       shift와 근무 구간이 다를 수 있음 (예: shift는 오전인데 구간은 오후)
-      agent 3의 공통 배정 코드는 shift만 보므로 이 차이가 배정 추천 결과에 나타날 수 있음 (알려진 차이,
-      tests/features/driver/agent_2/test_common_recompute_gap.py에서 xfail로 표시)
+      배치 추천의 공통 배정 코드는 shift만 보므로 이 차이가 배정 추천 결과에 나타날 수 있음 (알려진 차이,
+      tests/features/driver/domain/test_common_recompute_gap.py에서 xfail로 표시)
     """
 
     company_id: str  # 가맹점 식별자

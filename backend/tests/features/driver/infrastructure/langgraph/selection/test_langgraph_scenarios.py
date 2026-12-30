@@ -1,4 +1,4 @@
-"""agent 2 LangGraph 그래프를 로컬 더미 시나리오(tests/fixtures/driver)로 실행해 확인한다.
+"""가능 기사 선별 LangGraph 그래프를 로컬 더미 시나리오(tests/fixtures/driver)로 실행해 확인한다.
 
 경로: JsonStore + input.json -> build_selection_graph().ainvoke -> selection_handoff
 후보·불가 작업·출근 인원을 expected.json의 손계산 기대값과 비교하고, run_selection 직접 호출 결과와도 같은지 본다.

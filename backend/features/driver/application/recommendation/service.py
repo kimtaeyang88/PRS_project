@@ -39,7 +39,7 @@ from .results import RecommendationInput
 
 class RecommendationService:
     """
-    에이전트 3의 배치 추천 유스케이스 묶음
+    배치 추천 유스케이스 묶음
     """
 
     def __init__(

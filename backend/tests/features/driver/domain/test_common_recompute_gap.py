@@ -56,7 +56,7 @@ def at(hour, minute=0):
 
 @dataclass(frozen=True)
 class Window:
-    """근무 구간 (공통 테스트가 agent_2를 가져오지 않도록 모양만 같은 객체)"""
+    """근무 구간 (공통 테스트가 가능 기사 선별 코드를 가져오지 않도록 모양만 같은 객체)"""
 
     start: datetime
     end: datetime
@@ -259,7 +259,7 @@ class ReplacementInsideWindowTest(TestCase):
 
 
 class HandoffDepartureInsideWindowTest(TestCase):
-    """agent 2 입력 읽기 → 선별 → 공통 배정 추천을 이어서 돌린 배정 출발 시각 (넘김 계약의 알려진 차이)"""
+    """가능 기사 선별 입력 읽기 → 선별 → 공통 배정 추천을 이어서 돌린 배정 출발 시각 (넘김 계약의 알려진 차이)"""
 
     @GAP
     def test_handoff_departures_are_inside_driver_windows(self):

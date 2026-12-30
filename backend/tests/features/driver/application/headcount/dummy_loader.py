@@ -1,4 +1,4 @@
-"""agent 1의 더미 입력을 읽는다. 각 테스트가 만든 예약과 근무표만 사용한다."""
+"""인원 예측의 더미 입력을 읽는다. 각 테스트가 만든 예약과 근무표만 사용한다."""
 
 import json
 from datetime import date, datetime

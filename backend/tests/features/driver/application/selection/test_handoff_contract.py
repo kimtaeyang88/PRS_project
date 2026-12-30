@@ -1,4 +1,4 @@
-"""agent 2 → agent 3 넘김 계약: 저장소 → 입력 읽기 → 가능 기사 선별
+"""가능 기사 선별 → 배치 추천 넘김 계약: 저장소 → 입력 읽기 → 가능 기사 선별
 
 JSON 저장소에서 읽은 하루치 입력으로 select_candidates를 돌려
 ① 입력 작업이 선별 결과에 정확히 한 번씩만 나오는지 ② 출근 인원 수 ③ 가능 기사가 근무 구간·확정 일정으로 정해지는지 확인한다.
@@ -130,7 +130,7 @@ def write_tables(folder: Path, jobs=JOBS, assignments=ASSIGNMENTS) -> JsonStore:
 
 
 def load_handoff_inputs(folder: Path):
-    """위 입력표를 folder에 JSON으로 쓰고 agent 2 입력 읽기로 하루치 입력을 만든다."""
+    """위 입력표를 folder에 JSON으로 쓰고 가능 기사 선별 입력 읽기로 하루치 입력을 만든다."""
     store = write_tables(folder)
     return asyncio.run(load_selection_inputs(store, store, store, "CO1", DAY))
 

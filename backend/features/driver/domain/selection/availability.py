@@ -1,8 +1,8 @@
 """
-<agent 2 임시 근무표 모델>
+<가능 기사 선별 임시 근무표 모델>
 
-공통 DriverAvailability에는 근무 시간이 없으므로 agent 2 안에서만 상속으로 확장
-병합 후 공통 entity 협의 결과에 맞춰 entities.py의 연결만 바꾼다
+공통 DriverAvailability에는 근무 시간이 없으므로 가능 기사 선별 안에서만 상속으로 확장
+병합 후 공통 entity 협의 결과에 맞춰 이 파일을 바꾼다
 
 1. WorkWindow
     - 근무 구간 하나 (시간대가 붙은 시작 / 종료 시각, 자정을 넘을 수 있음)

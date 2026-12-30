@@ -2,7 +2,7 @@
 <배치 추천에 넣는 값과 결과 정의>
 
 1. RecommendationInput
-    - 에이전트 3이 받는 정보 (에이전트 2의 가능 기사 명단 포함)
+    - 배치 추천이 받는 정보 (가능 기사 선별이 고른 가능 기사 명단 포함)
 2. RecommendationProgress
     - 추천 흐름이 끝났거나 멈췄을 때의 결과
 """
@@ -23,7 +23,7 @@ class RecommendationInput:
     """
 
     jobs: tuple[DriverJob, ...]  # 배정할 작업
-    candidates: tuple[JobCandidates, ...]  # 에이전트 2가 고른 가능 기사
+    candidates: tuple[JobCandidates, ...]  # 가능 기사 선별이 고른 가능 기사
     drivers: tuple[DriverAvailability, ...]  # 기사 출근 정보
     confirmed: tuple[ConfirmedAssignment, ...] = ()  # 이미 확정된 배정
     excluded_driver_ids: tuple[str, ...] = ()  # 제외할 기사 (당일 결원 등)

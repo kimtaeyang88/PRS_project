@@ -1,4 +1,4 @@
-"""agent 2 LangGraph 노드 확인: 그래프를 실제로 compile하고 ainvoke로 실행한다.
+"""가능 기사 선별 LangGraph 노드 확인: 그래프를 실제로 compile하고 ainvoke로 실행한다.
 
 저장소는 포트를 흉내 낸 가짜(in-memory)로 만든다. 날짜 2027-01-05(KST), 가맹점 CO1.
 

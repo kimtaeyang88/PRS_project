@@ -205,7 +205,7 @@ async def run_selection(
     rules: PlanningRules | None = None,
 ) -> SelectionHandoff:
     """
-    가능 기사 선별을 실행해 agent 3에 넘길 데이터를 만듦
+    가능 기사 선별을 실행해 배치 추천에 넘길 데이터를 만듦
 
     - 입력 오류(요청, 저장소, 입력 값)는 예외가 아니라 errors로 돌려주며 이때는 선별하지 않음
     - 저장소가 ValueError / FileNotFoundError를 내면 STORE_ERROR (그 밖의 예외는 그대로 나감)
