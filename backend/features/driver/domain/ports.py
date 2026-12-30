@@ -9,6 +9,8 @@
     - 기사 정보와 근무표
 2. AssignmentRepository
     - 승인된 배정
+3. DriverJobRepository
+    - 배정할 입고 / 출고 작업
 """
 
 from collections.abc import Sequence
@@ -17,6 +19,7 @@ from typing import Protocol
 
 from .assignment import Assignment
 from .driver import Driver, DriverAvailability
+from .job import DriverJob
 
 
 class DriverRepository(Protocol):
@@ -75,5 +78,19 @@ class AssignmentRepository(Protocol):
 
         - 번호가 같으면 수정하고, 하나라도 실패하면 모두 저장하지 않음
         - 해제되지 않은 배정이 같은 작업에 이미 있으면 AssignmentConflict 발생
+        """
+        ...
+
+
+class DriverJobRepository(Protocol):
+    """
+    배정할 입고 / 출고 작업 저장소
+
+    읽을 수 없는 값이나 파일이면 ValueError / FileNotFoundError (메시지에는 식별자만, 개인정보·경로 금지)
+    """
+
+    async def list_jobs(self, company_id: str, work_date: date) -> list[DriverJob]:
+        """
+        해당 날짜에 기사가 필요한 작업 조회
         """
         ...
