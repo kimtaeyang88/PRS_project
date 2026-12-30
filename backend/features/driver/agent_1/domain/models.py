@@ -141,6 +141,14 @@ class TravelRules:
     def lot_delay(self) -> int:
         return self.full_lot_buffer_minutes if self.lot_full else 0
 
+    def shift_hours(self, shift: str) -> tuple[int, int]:
+        """근무조의 시작과 종료 시각."""
+        return {
+            "FULL": (self.am_start, self.pm_end),
+            "AM": (self.am_start, self.am_end),
+            "PM": (self.pm_start, self.pm_end),
+        }[shift]
+
     def busy(self) -> TravelRules:
         """평소 소요 시간에 현장 혼잡 증가분을 한 번만 적용한다."""
         if self.congested:
@@ -240,3 +248,10 @@ class DriverWindow:
     end: int
     location: str
     rules: TravelRules
+
+    def __post_init__(self) -> None:
+        if not self.start < self.end or self.location not in ("G", "T1", "T2"):
+            raise ValueError("근무 시작·종료와 출근지 확인")
+        first, last = self.rules.shift_hours(self.shift)
+        if self.shift != "FULL" and not first <= self.start < self.end <= last:
+            raise ValueError("오전·오후 근무 범위 초과")

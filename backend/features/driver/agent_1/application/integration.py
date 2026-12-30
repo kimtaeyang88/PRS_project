@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from ..domain.company_car import schedule_company_runs
 from ..domain.entities import (
     KST,
     DriverAvailability,
@@ -25,8 +26,8 @@ from ..domain.models import (
     as_route_jobs,
 )
 from .validation import (
-    company_trips,
     identifier,
+    parse_company_runs,
     parse_drivers,
     read_rules,
     require,
@@ -170,7 +171,9 @@ def build_scenario(
     )
     rules = read_rules({} if overrides is None else overrides)
     drivers, driver_ids = parse_drivers(availability, rules)
-    vehicles, busy_vehicles, warnings = company_trips(company_runs, driver_ids, rules)
+    vehicles, busy_vehicles, warnings = schedule_company_runs(
+        parse_company_runs(company_runs), driver_ids, rules
+    )
     queries = texts(questions)
     require(
         len(queries) <= 4 and len(memos) <= 40,

@@ -90,6 +90,91 @@ class RosterTest(TestCase):
         with self.assertRaises(ValueError):
             team_scenario([], work_date=DAY, roster=self.people, company_runs=runs)
 
+    def company(self, *runs):
+        """(출발, 목적지) 순서대로 승용차 한 대의 운행표를 만든다."""
+        return team_scenario(
+            [],
+            work_date=DAY,
+            roster=self.people,
+            company_runs=[
+                {
+                    "vehicle": "승용차",
+                    "owner": "S",
+                    "depart": depart,
+                    "terminal": terminal,
+                }
+                for depart, terminal in runs
+            ],
+        )
+
+    def test_회사차는_5시부터_출발한다(self):
+        self.assertEqual(self.company(("05:00", "T1")).vehicles[0].depart, 300)
+        with self.assertRaisesRegex(ValueError, "회사차 05~07"):
+            self.company(("04:59", "T1"))
+
+    def test_회사차는_7시까지_차고지로_돌아온다(self):
+        # T1 왕복은 12분 + 정차 3분 + 12분, T2 왕복은 15분 + 정차 3분 + 15분이다.
+        for terminal, last, late in (
+            ("T1", "06:33", "06:34"),
+            ("T2", "06:27", "06:28"),
+        ):
+            with self.subTest(terminal=terminal):
+                self.assertEqual(
+                    self.company((last, terminal)).vehicles[-1].arrive, 420
+                )
+                with self.assertRaisesRegex(ValueError, "회사차 05~07"):
+                    self.company((late, terminal))
+
+    def test_같은_회사차는_돌아온_뒤에_다시_출발한다(self):
+        case = self.company(("05:27", "T1"), ("05:00", "T1"))
+        self.assertEqual([trip.depart for trip in case.vehicles], [300, 315, 327, 342])
+        with self.assertRaisesRegex(ValueError, "운행 중복"):
+            self.company(("05:00", "T1"), ("05:26", "T1"))
+
+    def test_오전_오후_기사는_근무조_시간_안에서만_근무한다(self):
+        for shift, inside, outside in (
+            (
+                Shift.MORNING,
+                ("05:00", "11:00"),
+                (("04:59", "11:00"), ("05:00", "11:01")),
+            ),
+            (
+                Shift.AFTERNOON,
+                ("13:00", "19:00"),
+                (("12:59", "19:00"), ("13:00", "19:01")),
+            ),
+        ):
+            # 결근한 기사의 잘못된 근무 시간도 입력 오류로 알린다.
+            for available in (True, False):
+                people = [DriverAvailability("D", available, shift)]
+                with self.subTest(shift=shift, available=available):
+                    start, end = inside
+                    report([], people, profiles={"D": {"start": start, "end": end}})
+                    for start, end in outside:
+                        with self.assertRaisesRegex(ValueError, "근무 범위 초과"):
+                            report(
+                                [], people, profiles={"D": {"start": start, "end": end}}
+                            )
+        # 종일 기사는 근무조 경계 밖의 시간도 지정할 수 있다.
+        report(
+            [],
+            [DriverAvailability("D", True)],
+            profiles={"D": {"start": "04:00", "end": "20:00"}},
+        )
+
+    def test_근무_시작은_종료보다_빠르고_출근지는_정해진_곳이다(self):
+        people = [DriverAvailability("D", True)]
+        for profile in (
+            {"start": "10:00", "end": "10:00"},
+            {"start": "10:01", "end": "10:00"},
+            {"location": "T3"},
+        ):
+            with (
+                self.subTest(profile=profile),
+                self.assertRaisesRegex(ValueError, "시작·종료와 출근지"),
+            ):
+                report([], people, profiles={"D": profile})
+
     def test_개인_간격은_해당_기사의_경로만_바꾼다(self):
         jobs = [appointment("I", 9), appointment("O", 9, 47, Leg.RELEASE)]
         basic = report(jobs, self.people)
