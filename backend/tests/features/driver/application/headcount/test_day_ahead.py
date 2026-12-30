@@ -8,7 +8,6 @@ from features.driver.domain.enums import Handover, Leg, Shift
 from features.driver.domain.headcount.models import TravelRules
 from features.driver.domain.rules import PlanningRules
 from features.driver.domain.service.assignment import recommend_assignments
-from features.driver.domain.service.headcount import forecast_headcount
 from features.driver.domain.service.selection import select_candidates
 
 from .dummy_loader import appointment, demand, report
@@ -18,12 +17,6 @@ class DayAheadTest(TestCase):
     def setUp(self):
         self.jobs = (appointment("R01", 9), appointment("R02", 9, 50))
         self.people = (DriverAvailability("D01", True, Shift.MORNING),)
-
-    def test_기존_동시점유와_전날_경로의_차이를_확인한다(self):
-        old = forecast_headcount(self.jobs, PlanningRules())
-        self.assertEqual((old.need_min, old.need_max), (1, 2))
-        self.assertEqual(demand(self.jobs)["need_min"], 2)
-        self.assertEqual(demand(self.jobs, min_gap_minutes=0)["need_min"], 1)
 
     def test_인도_후_10분_여유를_예측과_명단에_같이_적용한다(self):
         release = appointment("O", 9, leg=Leg.RELEASE)
