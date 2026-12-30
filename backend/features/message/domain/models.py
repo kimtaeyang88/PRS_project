@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from shared.company_code import CompanyCode
+
 
 def normalize_uuid(value: str) -> str:
     # 내부 예약 ID의 대소문자와 하이픈 표기를 통일합니다.
@@ -42,9 +44,6 @@ LocalTime = Annotated[
     AfterValidator(_valid_time),
 ]
 Label = Annotated[str, Field(min_length=1, max_length=100, pattern=r"^[^\r\n\t{}]+$")]
-
-
-CompanyCode = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
 
 
 class StrictModel(BaseModel):
